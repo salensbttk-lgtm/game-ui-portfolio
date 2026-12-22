@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="../../../cursors/mobile-perf.js?v=20261222-m2"></script>
+    <style>
+      html[data-chapter-cover]::before {
+        content:""; position:fixed; inset:0; z-index:10000; pointer-events:none;
+        background: #C0FF04;
+      }
+    </style>
+    <script>
+      try {
+        const frame = window.frameElement;
+        const pass = frame ? null : JSON.parse(sessionStorage.getItem('piggy-dither-handoff'));
+        const incoming = frame?.hasAttribute('data-chapter-wipe') ||
+          (pass?.mode === 'wipe' && Date.now() - pass.time < 15000 &&
+           pass.url === location.pathname + location.search + location.hash);
+        if (incoming && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const root = document.documentElement;
+          root.dataset.chapterCover = '';
+          setTimeout(() => {
+            if (!root.hasAttribute('data-chapter-cover')) return;
+            delete root.dataset.chapterCover;
+            window.dispatchEvent(new Event('chapter-reveal'));
+          }, 12000);
+        }
+      } catch {}
+    </script>
+  <meta name="theme-color" content="#07080A">
+  <meta name="description" content="六款棋牌游戏商业化弹窗的设计记录，涵盖入场卡、特惠与复活礼包、组合购买。">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../shared/fonts/source-han-sans-sc/2.005R/font.css" >
+  <title>DISC 04 · 商业化活动设计 | EVENTS &amp; OFFERS</title>
+  <script type="module" crossorigin src="./assets/index-oVYboLm9.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BkNBrXvN.css">
+  <link rel="stylesheet" href="../../../cursors/custom-cursor.css?v=20261222-v4">
+  <script defer src="../../../cursors/custom-cursor.js?v=20261222-v4"></script>
+</head>
+<body>
+  <div id="root"></div>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="../../../cursors/mobile-perf.js?v=20261222-m2"></script>
+    <style>
+      html[data-chapter-cover]::before {
+        content:""; position:fixed; inset:0; z-index:10000; pointer-events:none;
+        background: #C0FF04;
+      }
+    </style>
+    <script>
+      try {
+        const frame = window.frameElement;
+        const pass = frame ? null : JSON.parse(sessionStorage.getItem('piggy-dither-handoff'));
+        const incoming = frame?.hasAttribute('data-chapter-wipe') ||
+          (pass?.mode === 'wipe' && Date.now() - pass.time < 15000 &&
+           pass.url === location.pathname + location.search + location.hash);
+        if (incoming && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const root = document.documentElement;
+          root.dataset.chapterCover = '';
+          setTimeout(() => {
+            if (!root.hasAttribute('data-chapter-cover')) return;
+            delete root.dataset.chapterCover;
+            window.dispatchEvent(new Event('chapter-reveal'));
+          }, 12000);
+        }
+      } catch {}
+    </script>
+  <meta name="theme-color" content="#07080A">
+  <meta name="description" content="每日充值抽大奖（星辰藏宝阁、月光藏宝阁与高级藏宝阁升级确认）游戏 UI 商业化专题设计复盘。">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../shared/fonts/source-han-sans-sc/2.005R/font.css" >
+  <title>DISC 05 · 每日充值 | DAILY TOP-UP</title>
+  <script type="module" crossorigin src="./assets/index-BKaBVFTW.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-bJqIJrDr.css">
+  <link rel="stylesheet" href="../../../cursors/custom-cursor.css?v=20261222-v4">
+  <script defer src="../../../cursors/custom-cursor.js?v=20261222-v4"></script>
+</head>
+<body>
+  <div id="root"></div>
+</body>
+</html>

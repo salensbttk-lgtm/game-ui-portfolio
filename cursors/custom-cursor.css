@@ -1,0 +1,83 @@
+/* ==========================================================================
+   MONOLITH // Custom 3D Bayer-Dither Pixel Cursors (GPU-Composited Layer)
+   Desktop fine-pointer devices only (@media (pointer: fine)).
+   Driven by custom-cursor.js so WebGL <canvas> 3D hover state transitions
+   switch instantaneously on macOS Chrome / Safari without OS cursor lag.
+   ========================================================================== */
+
+@media (pointer: fine) {
+  html.cc-active,
+  html.cc-active body,
+  html.cc-active * {
+    cursor: none !important;
+  }
+
+  /* Restore native I-beam only while hovering editable text inputs */
+  html.cc-active.cc-text,
+  html.cc-active.cc-text input[type="text"],
+  html.cc-active.cc-text input[type="search"],
+  html.cc-active.cc-text input[type="email"],
+  html.cc-active.cc-text input[type="url"],
+  html.cc-active.cc-text input[type="number"],
+  html.cc-active.cc-text textarea,
+  html.cc-active.cc-text [contenteditable="true"] {
+    cursor: text !important;
+  }
+
+  #monolith-cursor {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+    pointer-events: none !important;
+    user-select: none;
+    z-index: 2147483647;
+    opacity: 0;
+    will-change: transform;
+    contain: layout style size;
+  }
+
+  #monolith-cursor:popover-open {
+    position: fixed;
+    inset: 0 auto auto 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  #monolith-cursor.is-visible {
+    opacity: 1;
+  }
+
+  #monolith-cursor img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 36px;
+    height: 36px;
+    display: block;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  #monolith-cursor img.cc-pointer {
+    opacity: 0;
+  }
+
+  #monolith-cursor.is-pointer img.cc-default {
+    opacity: 0;
+  }
+
+  #monolith-cursor.is-pointer img.cc-pointer {
+    opacity: 1;
+  }
+}

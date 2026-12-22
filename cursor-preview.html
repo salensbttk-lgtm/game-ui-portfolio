@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CURSOR PREVIEW // PORTFOLIO ARCHIVE 2026</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./cursors/custom-cursor.css?v=20261222-v4">
+  <script defer src="./cursors/custom-cursor.js?v=20261222-v4"></script>
+  <style>
+    @font-face {
+      font-family: 'Detail Syncopate';
+      src: url('./fonts/syncopate-0.woff2') format('woff2');
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Source Han UI';
+      src: url('./fonts/source-han-bold.woff2') format('woff2');
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #080a08;
+      --panel: rgba(14, 17, 15, 0.86);
+      --acid: #c0ff04;
+      --acid-dim: #3d4d14;
+      --ice: #f4f7f8;
+      --muted: rgba(244, 247, 248, 0.62);
+      --border: rgba(192, 255, 4, 0.28);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ice);
+      font-family: 'Source Han UI', ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 50% 35%, rgba(192, 255, 4, 0.06), transparent 55%),
+        url('./scene-16x9.jpg') center center / cover no-repeat;
+      filter: brightness(0.45) contrast(1.12) saturate(0.2);
+      pointer-events: none;
+    }
+
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
+      pointer-events: none;
+    }
+
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 36px 28px 64px;
+      display: grid;
+      gap: 22px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid rgba(244, 247, 248, 0.14);
+    }
+
+    .kicker {
+      font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.22em;
+      color: var(--acid);
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font: 700 clamp(22px, 2.8vw, 34px)/1.1 'Detail Syncopate', sans-serif;
+      letter-spacing: 0.08em;
+      text-shadow: 0 0 16px rgba(255, 255, 255, 0.35);
+    }
+
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .pill {
+      padding: 7px 12px;
+      border: 1px solid var(--border);
+      background: rgba(8, 10, 8, 0.72);
+      color: var(--acid);
+      letter-spacing: 0.06em;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid rgba(244, 247, 248, 0.14);
+      padding: 22px;
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.16em;
+      color: var(--acid);
+    }
+
+    .card-desc {
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+
+    /* Interactive Hover Playground */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .hud-btn {
+      appearance: none;
+      padding: 12px 18px;
+      border: 1px solid var(--acid);
+      background: transparent;
+      color: var(--acid);
+      font: 700 13px/1 'Source Han UI', sans-serif;
+      letter-spacing: 0.08em;
+      transition: background 140ms ease, color 140ms ease, transform 140ms ease;
+    }
+
+    .hud-btn:hover {
+      background: var(--acid);
+      color: #07080a;
+      transform: translateY(-1px);
+    }
+
+    .hud-btn.solid {
+      background: var(--acid);
+      color: #07080a;
+    }
+
+    .hud-btn.solid:hover {
+      background: #d9ff66;
+    }
+
+    /* Simulated Disc Menu */
+    .disc-list {
+      display: flex;
+      flex-direction: column;
+      border-left: 1px solid rgba(244, 247, 248, 0.25);
+      padding-left: 14px;
+      gap: 6px;
+    }
+
+    .disc-item {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--ice);
+      text-align: left;
+      padding: 7px 10px;
+      font: 700 13px/1.2 'Source Han UI', sans-serif;
+      letter-spacing: 0.06em;
+      display: flex;
+      justify-content: space-between;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .disc-item:hover,
+    .disc-item.active {
+      background: var(--acid);
+      color: #07080a;
+    }
+
+    /* Contrast Strip (Dark Obsidian / Snow Bright / Acid Green) */
+    .contrast-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      min-height: 124px;
+      border: 1px solid rgba(244, 247, 248, 0.18);
+      overflow: hidden;
+    }
+
+    .strip-zone {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+      font: 700 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.08em;
+    }
+
+    .zone-dark {
+      background: #080a08;
+      color: var(--ice);
+    }
+
+    .zone-light {
+      background: #eef2f3;
+      color: #080a08;
+    }
+
+    .zone-acid {
+      background: #c0ff04;
+      color: #080a08;
+    }
+
+    .zone-tag {
+      align-self: flex-start;
+      padding: 4px 8px;
+      border: 1px solid currentColor;
+      font-size: 10px;
+    }
+
+    /* Hotspot Precision Target */
+    .bullseye-stage {
+      position: relative;
+      height: 180px;
+      background:
+        linear-gradient(to right, rgba(192, 255, 4, 0.08) 1px, transparent 1px) 0 0 / 20px 20px,
+        linear-gradient(to bottom, rgba(192, 255, 4, 0.08) 1px, transparent 1px) 0 0 / 20px 20px,
+        #070908;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+
+    .target-dot {
+      appearance: none;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid var(--acid);
+      background: rgba(192, 255, 4, 0.12);
+      position: relative;
+    }
+
+    .target-dot::before,
+    .target-dot::after {
+      content: '';
+      position: absolute;
+      background: var(--acid);
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .target-dot::before { width: 10px; height: 1px; }
+    .target-dot::after { width: 1px; height: 10px; }
+
+    .click-ping {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border: 1.5px solid #ff3b6b;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      animation: ping-fade 900ms ease-out forwards;
+    }
+
+    @keyframes ping-fade {
+      0% { transform: translate(-50%, -50%) scale(0.4); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; }
+    }
+
+    .coord-readout {
+      font: 700 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--acid);
+    }
+
+    /* Asset Gallery */
+    .asset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .asset-box {
+      padding: 16px;
+      border: 1px solid rgba(244, 247, 248, 0.14);
+      background: #0a0c0a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+    }
+
+    .asset-box img.zoom {
+      width: 108px;
+      height: 108px;
+      image-rendering: pixelated;
+    }
+
+    .asset-box img.actual {
+      width: 36px;
+      height: 36px;
+    }
+
+    .asset-label {
+      font: 700 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--muted);
+    }
+
+    code {
+      display: block;
+      padding: 12px 14px;
+      background: #050705;
+      border: 1px solid rgba(192, 255, 4, 0.25);
+      color: var(--acid);
+      font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      overflow-x: auto;
+      user-select: text;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <div class="kicker">DITHER MONOLITH // CUSTOM CURSOR SANDBOX</div>
+        <h1>3D BAYER PIXEL CURSORS</h1>
+      </div>
+      <div class="meta-pills">
+        <span class="pill">DEFAULT 36px (@2x 72px) // HOTSPOT 6,1</span>
+        <span class="pill">POINTER 🤟 36px (@2x 72px) // HOTSPOT 10,1</span>
+      </div>
+    </header>
+
+    <section class="grid">
+      <!-- 1. Live Interactive Playground -->
+      <article class="card">
+        <div class="card-title">
+          <span>01 // HOVER TRANSITION TEST</span>
+          <span>ARROW ↔ 🤟 HAND</span>
+        </div>
+        <p class="card-desc">
+          在空白区域移动时显示<strong>冰白黑边点阵箭头</strong>；移入下方按钮或碟片目录项时切换为<strong>酸绿黑边点阵 🤟 摇滚手型</strong>。
+        </p>
+        <div class="btn-row">
+          <button type="button" class="hud-btn solid">进入 CRT 终端</button>
+          <button type="button" class="hud-btn">返回首页选光碟</button>
+          <a href="#preview" class="hud-btn" onclick="event.preventDefault()">查看项目详情 →</a>
+        </div>
+        <div class="disc-list">
+          <button type="button" class="disc-item active"><span>01 MOON CHASER</span><span>OK</span></button>
+          <button type="button" class="disc-item"><span>02 MATCH PIGGY</span><span>OK</span></button>
+          <button type="button" class="disc-item"><span>03 DIAMOND TOP-UP</span><span>OK</span></button>
+          <button type="button" class="disc-item"><span>04 EVENTS &amp; OFFERS</span><span>OK</span></button>
+          <button type="button" class="disc-item"><span>05 DAILY TOP-UP</span><span>OK</span></button>
+        </div>
+      </article>
+
+      <!-- 2. Hotspot Precision Tester -->
+      <article class="card">
+        <div class="card-title">
+          <span>02 // CLICK HOTSPOT ACCURACY</span>
+          <span>PIXEL-LOCKED</span>
+        </div>
+        <p class="card-desc">
+          在网格任意位置点击（或对准中央准星点按），红圈会精确打在浏览器识别的点击像素点上，用于核验箭头尖端与食指指尖是否指哪打哪。
+        </p>
+        <div class="bullseye-stage" id="bullseye">
+          <button type="button" class="target-dot" id="target-dot" title="点击测试食指热点"></button>
+        </div>
+        <div class="coord-readout" id="coord-readout">CLICK ANYWHERE IN THE GRID TO VERIFY HOTSPOT</div>
+      </article>
+
+      <!-- 3. Contrast Test Across Site Surfaces -->
+      <article class="card">
+        <div class="card-title">
+          <span>03 // SURFACE CONTRAST CHECK</span>
+          <span>DARK / SNOW / ACID</span>
+        </div>
+        <p class="card-desc">
+          在网站三种典型底色（深曜石背景、雪山亮面高光、酸绿高亮色块）上拖动测试两枚光标的辨识度与黑边抗融边表现。
+        </p>
+        <div class="contrast-strip">
+          <div class="strip-zone zone-dark">
+            <span>#080A08<br>OBSIDIAN</span>
+            <button type="button" class="zone-tag" style="background:transparent;color:inherit">HOVER 🤟</button>
+          </div>
+          <div class="strip-zone zone-light">
+            <span>#EEF2F3<br>SNOW HIGHLIGHT</span>
+            <button type="button" class="zone-tag" style="background:transparent;color:inherit">HOVER 🤟</button>
+          </div>
+          <div class="strip-zone zone-acid">
+            <span>#C0FF04<br>ACID ACTIVE</span>
+            <button type="button" class="zone-tag" style="background:transparent;color:inherit">HOVER 🤟</button>
+          </div>
+        </div>
+      </article>
+
+      <!-- 4. Transparent Asset Inspection & 1-Line Integration -->
+      <article class="card">
+        <div class="card-title">
+          <span>04 // EXPORTED ASSETS &amp; INTEGRATION</span>
+          <span>RETINA READY</span>
+        </div>
+        <div class="asset-grid">
+          <div class="asset-box">
+            <img class="zoom" src="./cursors/cursor-default@2x.png" alt="Default Arrow @2x">
+            <img class="actual" src="./cursors/cursor-default@2x.png" alt="Default Arrow 1:1">
+            <div class="asset-label">cursor-default@2x.png<br>1:1 = 36×36 CSS px</div>
+          </div>
+          <div class="asset-box" data-cursor="pointer">
+            <img class="zoom" src="./cursors/cursor-pointer@2x.png" alt="Pointer Hand @2x">
+            <img class="actual" src="./cursors/cursor-pointer@2x.png" alt="Pointer Hand 1:1">
+            <div class="asset-label">cursor-pointer@2x.png<br>1:1 = 36×36 CSS px</div>
+          </div>
+        </div>
+        <code>&lt;link rel="stylesheet" href="./cursors/custom-cursor.css"&gt;</code>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const stage = document.getElementById('bullseye');
+    const readout = document.getElementById('coord-readout');
+    stage.addEventListener('pointerdown', (e) => {
+      const rect = stage.getBoundingClientRect();
+      const x = Math.round(e.clientX - rect.left);
+      const y = Math.round(e.clientY - rect.top);
+      const ping = document.createElement('span');
+      ping.className = 'click-ping';
+      ping.style.left = x + 'px';
+      ping.style.top = y + 'px';
+      stage.appendChild(ping);
+      setTimeout(() => ping.remove(), 950);
+      const hitTarget = e.target.id === 'target-dot' ? ' // BULLSEYE HIT (🤟 POINTER)' : ' // GRID HIT (ARROW)';
+      readout.textContent = `HIT @ X:${String(x).padStart(3, '0')} Y:${String(y).padStart(3, '0')}${hitTarget}`;
+    });
+
+    document.querySelectorAll('.disc-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.disc-item').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>

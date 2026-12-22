@@ -1,0 +1,69 @@
+#azure-project {
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  height:100dvh;
+  max-width:none;
+  max-height:none;
+  margin:0;
+  border:0;
+  padding:0;
+  overflow:hidden;
+  background:#050403;
+  color:#f2f4ff;
+  color-scheme:dark;
+}
+#azure-project::backdrop { background:#050403; }
+.azure-project-frame, .azure-project-frame iframe, .azure-project-film {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  border:0;
+}
+.azure-project-frame iframe { opacity:0; }
+.azure-project-frame iframe[data-ready] { opacity:1; }
+.azure-project-film {
+  z-index:2;
+  background:#050403;
+  object-fit:cover;
+  pointer-events:none;
+  mask-size:100% 100%;
+  -webkit-mask-size:100% 100%;
+}
+.azure-project-status {
+  position:absolute;
+  inset:0;
+  z-index:1;
+  display:grid;
+  gap:14px;
+  align-content:center;
+  justify-items:center;
+  padding:16px;
+  background:#050403;
+  font:700 13px var(--ui-font);
+}
+.azure-project-status[hidden] { display:none; }
+.azure-project-close, .azure-project-status button {
+  border:1px solid rgba(232,242,255,.35);
+  padding:8px 12px;
+  color:#ecf3ff;
+  background:#080a0e;
+  font:700 11px/1.2 var(--ui-font);
+  cursor:pointer;
+}
+.azure-project-close {
+  position:absolute;
+  z-index:3;
+  top:max(14px, env(safe-area-inset-top));
+  right:max(18px, env(safe-area-inset-right));
+}
+#azure-project[data-phase="detail"] .azure-project-close {
+  top:max(72px, calc(2.33svh + 54px));
+}
+.azure-project-close:hover, .azure-project-status button:hover { border-color:#3b9eff; }
+.azure-project-close:focus-visible, .azure-project-status button:focus-visible {
+  outline:2px solid #3b9eff;
+  outline-offset:3px;
+}

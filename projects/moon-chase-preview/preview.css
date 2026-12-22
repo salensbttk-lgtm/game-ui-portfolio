@@ -1,0 +1,855 @@
+@font-face {
+  font-family: 'Portfolio Han Sans SC';
+  src: url('../moon-chase/view/assets/source-han-heavy-CZtRgIkj.woff2') format('woff2');
+  font-weight: 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Portfolio Han Sans SC';
+  src: url('../moon-chase/view/assets/source-han-bold-EYS42pFI.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Portfolio Han Sans SC';
+  src: url('../moon-chase/view/assets/source-han-regular-DoL0oSyE.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Piggy Pixel';
+  src: url('../moon-chase/view/assets/ark-pixel-12px-monospaced-zh_hans.ttf-DqUtKV5B.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Detail Syncopate';
+  src: url('../moon-chase/view/assets/syncopate-0-304cOcJK.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* ============================================================================
+   EXACT PORTFOLIO DESIGN TOKENS (1:1 with projects/moon-chase/source/src/styles.css)
+   Zero heavy filled boxes — airy, hairline-guided floating typography over void
+   ============================================================================ */
+:root {
+  --blue: #f2c14e;
+  --axis-color: #65532b;
+  --line-dim: #5d4e2d;
+  --ink: #faf9f7;
+  --copy: #e6dfd0;
+  --muted: #b5aa91;
+  --bg: #07080A;
+  --cn: 'Portfolio Han Sans SC', 'PingFang SC', sans-serif;
+  --pixel: 'Piggy Pixel', ui-monospace, monospace;
+  --sync: 'Detail Syncopate', sans-serif;
+
+  /* Exact continuous fluid typography scale from moon-chase/styles.css */
+  --moon-from-390:  clamp(0px, (100vw - 390px)  / 430, 1px);
+  --moon-from-820:  clamp(0px, (100vw - 820px)  / 204, 1px);
+  --moon-from-1024: clamp(0px, (100vw - 1024px) / 416, 1px);
+  --moon-from-1440: clamp(0px, (100vw - 1440px) / 480, 1px);
+  --moon-from-1920: clamp(0px, (100vw - 1920px) / 640, 1px);
+
+  --moon-chapter-size: calc(30px + 4 * var(--moon-from-390) + 4 * var(--moon-from-820)
+    + 10 * var(--moon-from-1024) + 12 * var(--moon-from-1440) + 8 * var(--moon-from-1920));
+  --moon-subtitle-size: calc(16px + 1.5 * var(--moon-from-390) + 1 * var(--moon-from-820)
+    + 1.5 * var(--moon-from-1024) + 4 * var(--moon-from-1440) + 3 * var(--moon-from-1920));
+  --moon-reading-size: calc(14px + .5 * var(--moon-from-390) + .5 * var(--moon-from-820)
+    + 1 * var(--moon-from-1024) + 2 * var(--moon-from-1440) + 1.5 * var(--moon-from-1920));
+  --moon-meta-size: calc(11px + var(--moon-from-390) + var(--moon-from-1024)
+    + var(--moon-from-1440) + var(--moon-from-1920));
+
+  --axis-x: 4.34vw;
+  --axis-stroke: clamp(1px, .078125vw, 3px);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); }
+body {
+  font-family: var(--cn);
+  font-size: var(--moon-reading-size);
+  font-weight: 700;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+h1, h2, h3, h4, p, figure, dl, dt, dd { margin: 0; }
+img { display: block; max-width: 100%; }
+
+/* ── Subtle Bayer Dot-Matrix Atmospheric Sky (No Solid Boxes!) ───────────── */
+#nebula-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .56;
+}
+
+/* ── Minimal Preview Top Rail (Clean, unobtrusive, matches portfolio nav) ── */
+.pv-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  height: max(54px, 5.4svh);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.4vw;
+  padding-inline: 5vw;
+  background: linear-gradient(180deg, rgba(7, 8, 10, .86) 0%, rgba(7, 8, 10, 0) 100%);
+  font: 400 clamp(14px, .98vw, 16px)/1 var(--cn);
+}
+
+.pv-topbar a {
+  color: rgba(250, 249, 247, .74);
+  text-decoration: none;
+  transition: color .18s ease;
+  white-space: nowrap;
+}
+.pv-topbar a:hover,
+.pv-topbar a[aria-current="location"] {
+  color: var(--blue);
+}
+
+.pv-topbar-tag {
+  position: absolute;
+  right: 3.75vw;
+  font: 400 var(--moon-meta-size)/1 var(--pixel);
+  color: var(--muted);
+  letter-spacing: .04em;
+}
+
+/* ── Main Spine & Vertical Continuous Axis ───────────────────────────────── */
+.pv-main {
+  position: relative;
+  z-index: 1;
+  padding-top: max(76px, 8svh);
+  padding-bottom: 10vw;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: clamp(84px, 7.6vw, 168px);
+}
+
+.pv-axis-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--axis-x) - var(--axis-stroke) / 2);
+  width: var(--axis-stroke);
+  background: var(--axis-color);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Chapter Shell (Identical geometry to ScreenGallery / DesignConcept) ─── */
+.mc-sec {
+  --u: calc(100cqw / 2560);
+  --left: calc(var(--axis-x) + 64 * var(--u));
+  --right: 3.75vw;
+  position: relative;
+  width: min(100%, 2560px);
+  margin-inline: auto;
+  container-type: inline-size;
+  padding: 0 var(--right) 0 var(--left);
+}
+
+/* Scroll reveal: gentle, clean, zero harsh jumps */
+.mc-reveal {
+  opacity: var(--in, 1);
+  transform: translate3d(0, calc(22px * (1 - var(--in, 1))), 0);
+  will-change: opacity, transform;
+}
+
+/* ── Masthead Bar (Exact MoonDraw / ScreenGallery Hairline Grammar) ──────── */
+.mc-mast {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(26 * var(--u));
+  margin-bottom: calc(58 * var(--u));
+  font: 400 var(--moon-meta-size)/1.12 var(--pixel);
+  white-space: nowrap;
+  color: #e6dfd0;
+}
+
+/* Left axis crosshair + connecting hairline */
+.mc-mast::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(-64 * var(--u));
+  width: calc(48 * var(--u));
+  height: max(1px, 1.8 * var(--u));
+  background: var(--axis-color);
+  transform: translateY(-50%);
+}
+
+.mc-axis-cross {
+  position: absolute;
+  top: 50%;
+  left: calc(-64 * var(--u));
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(var(--blue) 0 0) center / 100% 13.6% no-repeat,
+    linear-gradient(var(--blue) 0 0) center / 13.6% 100% no-repeat;
+  pointer-events: none;
+}
+
+.mc-mast-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 1em;
+}
+.mc-mast-brand::before {
+  content: '';
+  width: calc(36 * var(--u));
+  height: max(4px, 9 * var(--u));
+  background: var(--blue);
+}
+.mc-mast-brand b { font-weight: 400; color: var(--blue); }
+
+.mc-mast-rule {
+  flex: 1;
+  height: max(1px, 1.6 * var(--u));
+  background: var(--line-dim);
+}
+
+.mc-mast-mid {
+  color: #c5b99d;
+}
+
+.mc-mast-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 1em;
+  color: #d2cab6;
+}
+.mc-mast-end::after {
+  content: '';
+  width: calc(26 * var(--u));
+  height: max(4px, 9 * var(--u));
+  background: var(--blue);
+}
+
+/* ── Chapter Summary Header (Exact ScreenGallery .moon-sg-summary Grammar!) */
+.mc-head {
+  display: grid;
+  grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr);
+  column-gap: calc(64 * var(--u));
+  align-items: center;
+  margin-bottom: calc(64 * var(--u));
+}
+
+.mc-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: calc(16 * var(--u));
+}
+
+/* Exact rectangular gold arrow badge from GiftAndFlip.jsx */
+.mc-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  font: 400 var(--moon-meta-size)/1.12 var(--pixel);
+  color: #f3efe7;
+}
+.mc-tag svg {
+  width: calc(96 * var(--u));
+  height: auto;
+  color: var(--blue);
+  flex: none;
+}
+.mc-tag small {
+  display: block;
+  font-size: inherit;
+  color: #c5b99d;
+}
+
+.mc-h2 {
+  margin-left: -.04em;
+  font-size: var(--moon-chapter-size);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: .015em;
+  color: var(--ink);
+}
+
+.mc-head-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: .46em;
+  margin-top: calc(4 * var(--u));
+  font-size: var(--moon-subtitle-size);
+  font-weight: 900;
+  line-height: 1.32;
+  letter-spacing: .045em;
+  color: var(--ink);
+}
+.mc-head-sub svg {
+  width: 1.08em;
+  height: 1.08em;
+  color: var(--blue);
+  flex: none;
+}
+
+/* Exact ScreenGallery dashed vertical guide + solid top-left gold accent bar! */
+.mc-notes {
+  display: grid;
+  align-content: center;
+  gap: clamp(14px, 1.35cqw, 28px);
+  padding: calc(10 * var(--u)) 0 calc(10 * var(--u)) calc(62 * var(--u));
+  background:
+    linear-gradient(var(--blue) 0 0) top left / max(2px, 5 * var(--u)) calc(42 * var(--u)) no-repeat,
+    repeating-linear-gradient(#7d6738 0 .48em, transparent .48em 1em) left / max(1px, 1.6 * var(--u)) 100% no-repeat;
+}
+
+.mc-notes-row {
+  display: grid;
+  grid-template-columns: max(5.6em, 230 * var(--u)) minmax(0, 1fr);
+  column-gap: calc(24 * var(--u));
+  align-items: start;
+}
+
+.mc-notes dt,
+.mc-h3 {
+  display: flex;
+  align-items: center;
+  gap: .46em;
+  font-size: var(--moon-subtitle-size);
+  font-weight: 900;
+  line-height: 1.35;
+  letter-spacing: .045em;
+  color: var(--ink);
+}
+
+/* Exact circular target dot from ScreenGallery dt::before */
+.mc-notes dt::before,
+.mc-h3::before {
+  content: '';
+  flex: none;
+  width: .74em;
+  height: .74em;
+  border: max(1px, .045em) solid var(--blue);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--blue) 30%, transparent 34%);
+}
+
+.mc-notes dd,
+.mc-p {
+  font-size: var(--moon-reading-size);
+  font-weight: 700;
+  line-height: 1.72;
+  letter-spacing: .03em;
+  color: var(--copy);
+  text-wrap: pretty;
+}
+
+.mc-notes em,
+.mc-p em {
+  color: var(--blue);
+  font-style: normal;
+}
+
+/* ── Open Hairline Blueprint Frame (Exact DrawFrame / ScreenGallery Style!) */
+.mc-work {
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--u));
+}
+
+.mc-frame {
+  position: relative;
+  padding: calc(11 * var(--u));
+  border: max(1.5px, 2.2 * var(--u)) solid var(--blue);
+  background: rgba(7, 8, 10, .72);
+}
+
+/* Inner bronze mat hairline (just like ScreenGallery & DrawFrame!) */
+.mc-frame::before {
+  content: '';
+  position: absolute;
+  inset: calc(5 * var(--u));
+  border: 1px solid var(--line-dim);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.mc-pin {
+  position: absolute;
+  width: calc(10 * var(--u));
+  height: calc(10 * var(--u));
+  background: var(--blue);
+  pointer-events: none;
+  z-index: 3;
+}
+.mc-pin.tl { top: calc(-5 * var(--u)); left: calc(-5 * var(--u)); }
+.mc-pin.tr { top: calc(-5 * var(--u)); right: calc(-5 * var(--u)); }
+.mc-pin.bl { bottom: calc(-5 * var(--u)); left: calc(-5 * var(--u)); }
+.mc-pin.br { bottom: calc(-5 * var(--u)); right: calc(-5 * var(--u)); }
+
+.mc-reticle {
+  position: absolute;
+  top: calc(-34 * var(--u));
+  left: calc(-34 * var(--u));
+  width: calc(68 * var(--u));
+  height: calc(68 * var(--u));
+  color: var(--blue);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.mc-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 13 / 6;
+  overflow: hidden;
+  background: #06070a;
+}
+
+.mc-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+/* Open hairline caption directly below frame — ZERO filled dark box! */
+.mc-cap {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  font-size: var(--moon-meta-size);
+  line-height: 1.15;
+  color: var(--ink);
+}
+.mc-cap-num {
+  font-family: var(--pixel);
+  font-weight: 400;
+  color: var(--blue);
+}
+.mc-cap-title {
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+.mc-cap-rule {
+  flex: 1;
+  height: 1px;
+  background: color-mix(in srgb, var(--line-dim) 72%, transparent);
+}
+.mc-cap-en {
+  font-family: var(--pixel);
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ── Section Hairline Divider + Foot Rule ────────────────────────────────── */
+.mc-rule-top {
+  height: 1px;
+  background: repeating-linear-gradient(90deg, #7d6738 0 10px, transparent 10px 20px);
+  margin: calc(56 * var(--u)) 0 calc(48 * var(--u));
+  opacity: .72;
+}
+
+.mc-foot {
+  position: relative;
+  height: 1px;
+  margin-top: calc(64 * var(--u));
+  background: var(--line-dim);
+}
+.mc-foot::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: calc(64 * var(--u));
+  height: max(2px, 4 * var(--u));
+  background: var(--blue);
+  transform: translateY(-50%);
+}
+
+/* ============================================================================
+   CH 01: EXPOSURE & ENTRY (Asymmetric 1 Large + 2 Stacked)
+   ============================================================================ */
+.mc-exposure {
+  display: grid;
+  grid-template-columns: minmax(0, 1.54fr) minmax(0, 1fr);
+  gap: calc(44 * var(--u));
+  align-items: start;
+}
+
+.mc-exposure-left,
+.mc-exposure-right {
+  display: flex;
+  flex-direction: column;
+  gap: calc(36 * var(--u));
+}
+
+.mc-open-note {
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--u));
+  padding-left: calc(28 * var(--u));
+  background:
+    linear-gradient(var(--blue) 0 0) top left / max(2px, 4 * var(--u)) calc(30 * var(--u)) no-repeat,
+    repeating-linear-gradient(#7d6738 0 .46em, transparent .46em 1em) left / 1px 100% no-repeat;
+}
+
+/* ============================================================================
+   CH 02: EVENT HUB (Full-Width Focal + Hairline Ruler + 4 Open Columns)
+   ============================================================================ */
+.mc-hub-stage {
+  position: relative;
+  padding-top: calc(82 * var(--u));
+}
+
+.mc-watermark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: 700 clamp(44px, 7.6cqw, 166px)/.86 var(--sync);
+  letter-spacing: .12em;
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--blue) 38%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Horizontal architectural ruler with 4 gold target pins (exact DrawFrame!) */
+.mc-hub-ruler {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: calc(42 * var(--u));
+  margin-top: calc(44 * var(--u));
+  padding-top: calc(36 * var(--u));
+  border-top: 1px solid var(--line-dim);
+}
+
+.mc-hub-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(12 * var(--u));
+}
+
+/* Target pin sitting directly on top ruler line */
+.mc-hub-col::before {
+  content: '';
+  position: absolute;
+  top: calc(-36 * var(--u));
+  left: 0;
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  border-radius: 50%;
+  border: 1.5px solid var(--blue);
+  background: radial-gradient(circle, var(--blue) 28%, var(--bg) 34%);
+  transform: translateY(-50%);
+}
+
+.mc-hub-kicker {
+  font: 400 var(--moon-meta-size)/1 var(--pixel);
+  color: var(--blue);
+  letter-spacing: .05em;
+}
+
+/* ============================================================================
+   CH 03: CORE SUMMON LOOP (4 Expanded Steps + 3-Up Pre-Draw Matrix)
+   Subtle slanted atmospheric band like MoonDraw, zero heavy boxes!
+   ============================================================================ */
+.mc-summon-flow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(84 * var(--u));
+}
+
+/* Subtle diagonal architectural light band behind summon flow (from MoonDraw) */
+.mc-summon-flow::before {
+  content: '';
+  position: absolute;
+  top: 2%;
+  bottom: 4%;
+  left: 22%;
+  width: 34%;
+  transform: skewX(-20deg);
+  background: linear-gradient(180deg, rgba(242, 193, 78, .04) 0%, rgba(242, 193, 78, .012) 100%);
+  border-left: 1px solid rgba(113, 89, 35, .36);
+  border-right: 1px dashed rgba(113, 89, 35, .28);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.mc-split {
+  display: grid;
+  grid-template-columns: minmax(0, .54fr) minmax(0, 1fr);
+  column-gap: calc(68 * var(--u));
+  align-items: center;
+}
+
+.mc-split.is-flip {
+  grid-template-columns: minmax(0, 1fr) minmax(0, .54fr);
+}
+
+.mc-split-text {
+  display: flex;
+  flex-direction: column;
+  gap: calc(18 * var(--u));
+  padding-left: calc(32 * var(--u));
+  background:
+    linear-gradient(var(--blue) 0 0) top left / max(2px, 4 * var(--u)) calc(38 * var(--u)) no-repeat,
+    repeating-linear-gradient(#7d6738 0 .48em, transparent .48em 1em) left / 1px 100% no-repeat;
+}
+
+.mc-step-meta {
+  font: 400 var(--moon-meta-size)/1 var(--pixel);
+  color: var(--muted);
+  letter-spacing: .06em;
+}
+.mc-step-meta b {
+  font-weight: 400;
+  color: var(--blue);
+  margin-right: .8em;
+}
+
+.mc-step-h3 {
+  font-size: calc(var(--moon-subtitle-size) * 1.28);
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: .02em;
+  color: var(--ink);
+}
+
+/* Climax Dual Spread (Step 03 & Step 04 side-by-side) */
+.mc-dual {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(48 * var(--u));
+  align-items: start;
+}
+
+.mc-dual-item {
+  display: flex;
+  flex-direction: column;
+  gap: calc(24 * var(--u));
+}
+
+.mc-dual-copy {
+  display: flex;
+  flex-direction: column;
+  gap: calc(12 * var(--u));
+  padding-left: calc(26 * var(--u));
+  background:
+    linear-gradient(var(--blue) 0 0) top left / max(2px, 4 * var(--u)) calc(28 * var(--u)) no-repeat,
+    repeating-linear-gradient(#7d6738 0 .46em, transparent .46em 1em) left / 1px 100% no-repeat;
+}
+
+/* 3-Up Open Matrix (Pre-Draw & System Dialogs) */
+.mc-sub-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(40 * var(--u));
+  margin-bottom: calc(36 * var(--u));
+}
+
+.mc-tri {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(36 * var(--u));
+  align-items: start;
+}
+
+.mc-tri-item {
+  display: flex;
+  flex-direction: column;
+  gap: calc(20 * var(--u));
+}
+
+.mc-tri-text {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  padding-left: calc(20 * var(--u));
+  border-left: 1px dashed var(--line-dim);
+}
+
+/* ============================================================================
+   CH 04: PALACE GAMES (03 + 04 w/ Dual Optical Crops + 08)
+   ============================================================================ */
+.mc-flip-head {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(36 * var(--u));
+  margin-bottom: calc(42 * var(--u));
+}
+
+.mc-giant {
+  font: 700 clamp(56px, 5.6cqw, 128px)/.84 var(--sync);
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--blue);
+}
+
+.mc-flip-title {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8 * var(--u));
+  padding-right: calc(34 * var(--u));
+  border-right: 1px dashed var(--line-dim);
+}
+
+.mc-flip-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  gap: calc(40 * var(--u));
+  align-items: center;
+}
+
+.mc-loupes {
+  display: flex;
+  flex-direction: column;
+  gap: calc(28 * var(--u));
+}
+
+.mc-loupe {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+}
+
+.mc-loupe-box {
+  position: relative;
+  padding: calc(8 * var(--u));
+  border: 1px solid color-mix(in srgb, var(--blue) 68%, var(--line-dim));
+  background: #06070a;
+}
+
+.mc-loupe-view {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #050608;
+}
+
+.mc-loupe-view img {
+  position: absolute;
+  max-width: none;
+  height: auto;
+  user-select: none;
+}
+
+.mc-loupe-view.is-flip-cards { aspect-ratio: 1.68; }
+.mc-loupe-view.is-flip-cards img { width: 485%; left: -142%; top: -88%; }
+
+.mc-loupe-view.is-flip-hud { aspect-ratio: 6.2; }
+.mc-loupe-view.is-flip-hud img { width: 194%; left: -39.5%; top: -420%; }
+
+.mc-loupe-view.is-broadcast { aspect-ratio: 2.18; }
+.mc-loupe-view.is-broadcast img { width: 212%; left: -110%; top: -21%; }
+
+/* ============================================================================
+   CH 05: REWARDS & TIERED OFFERS (Open Chamfered Hairline Frames — No White!)
+   ============================================================================ */
+.mc-rewards-stage {
+  position: relative;
+  padding-top: calc(122 * var(--u));
+}
+
+.mc-dossier-pair {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(48 * var(--u));
+  align-items: start;
+}
+
+.mc-dossier {
+  display: flex;
+  flex-direction: column;
+  gap: calc(24 * var(--u));
+}
+
+.mc-dossier-top {
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  padding-bottom: calc(14 * var(--u));
+  border-bottom: 1px solid var(--line-dim);
+  font: 400 var(--moon-meta-size)/1 var(--pixel);
+}
+.mc-dossier-top span { color: var(--blue); }
+.mc-dossier-top b { font-weight: 400; color: var(--muted); }
+.mc-dossier-top i { flex: 1; height: 1px; background: repeating-linear-gradient(90deg, var(--line-dim) 0 6px, transparent 6px 12px); }
+
+/* ============================================================================
+   CH 06: SYSTEM DIALOGS & LOBBY BROADCAST
+   ============================================================================ */
+.mc-broadcast {
+  display: grid;
+  grid-template-columns: minmax(0, 1.54fr) minmax(0, 1fr);
+  gap: calc(48 * var(--u));
+  align-items: center;
+}
+
+.mc-broadcast-side {
+  display: flex;
+  flex-direction: column;
+  gap: calc(26 * var(--u));
+}
+
+/* ============================================================================
+   RESPONSIVE BREAKPOINTS
+   ============================================================================ */
+@media (width < 1140px) {
+  .mc-head,
+  .mc-exposure,
+  .mc-split,
+  .mc-split.is-flip,
+  .mc-flip-grid,
+  .mc-broadcast {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .mc-split.is-flip .mc-split-text { order: -1; }
+  .mc-hub-ruler { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 36px; }
+  .mc-flip-head { grid-template-columns: auto minmax(0, 1fr); }
+  .mc-flip-head .mc-p { grid-column: 1 / -1; }
+  .mc-flip-title { border-right: 0; padding-right: 0; }
+  .mc-sub-row { flex-direction: column; gap: 10px; }
+}
+
+@media (width <= 900px) {
+  .pv-axis-line,
+  .mc-axis-cross,
+  .mc-mast::before,
+  .mc-mast-mid,
+  .mc-mast-end,
+  .mc-reticle,
+  .pv-topbar-tag {
+    display: none;
+  }
+  .mc-sec {
+    padding-inline: clamp(20px, 5.5vw, 36px);
+  }
+  .mc-dual,
+  .mc-tri,
+  .mc-dossier-pair,
+  .mc-hub-ruler {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .mc-notes { padding-left: 18px; }
+  .mc-notes-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}

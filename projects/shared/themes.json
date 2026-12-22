@@ -1,0 +1,47 @@
+{
+  "azure-gift": {
+    "bg": "#07080A",
+    "dot": "#3B9EFF",
+    "dotAlpha": 0.34,
+    "accent": "#3B9EFF",
+    "line": "#4B627A",
+    "band": "#1B2331",
+    "spot": "#B8BDC4"
+  },
+  "diamond-topup": {
+    "bg": "#07080A",
+    "dot": "#B18CFE",
+    "dotAlpha": 0.34,
+    "accent": "#D357FE",
+    "line": "#512064",
+    "band": "#2E073E",
+    "spot": "#B5C5C8"
+  },
+  "moon-chase": {
+    "bg": "#07080A",
+    "dot": "#3A88FE",
+    "dotAlpha": 0.38,
+    "accent": "#F2C14E",
+    "line": "#443619",
+    "band": "#29200E",
+    "spot": "#D6D6D6"
+  },
+  "events-offers": {
+    "bg": "#07080A",
+    "dot": "#AAAAAA",
+    "dotAlpha": 0.32,
+    "accent": "#C0FF04",
+    "line": "#2A390C",
+    "band": "#192208",
+    "spot": "#AEBDB5"
+  },
+  "daily-topup": {
+    "bg": "#07080A",
+    "dot": "#A96BFF",
+    "dotAlpha": 0.35,
+    "accent": "#A96BFF",
+    "line": "#4B337A",
+    "band": "#21173B",
+    "spot": "#BCB4CC"
+  }
+}
