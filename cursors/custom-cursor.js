@@ -4,6 +4,17 @@
   if (!fineQuery || !fineQuery.matches) return;
   if (document.getElementById('monolith-cursor')) return;
 
+  // The full-screen project and its host share one top-layer sprite. An
+  // independent project tab (or a host without popovers) owns its own sprite.
+  const projectFrame = window.frameElement;
+  if (projectFrame?.matches('#azure-project .azure-project-frame > iframe')) {
+    const host = projectFrame.ownerDocument.getElementById('monolith-cursor');
+    if (host?.attachDetail) {
+      host.attachDetail(window, projectFrame);
+      return;
+    }
+  }
+
   const scriptEl = document.currentScript;
   const baseUrl = scriptEl?.src || window.location.href;
   const defaultSrc = new URL('./cursor-default@2x.png', baseUrl).href;
@@ -105,6 +116,9 @@
     root.classList.add('cc-active');
     promoteTopLayer();
 
+    if (supportsPopover && wrap.matches(':popover-open')) {
+      wrap.attachDetail = bindPointerEvents;
+    }
     stageEl = document.getElementById('stage');
     if (stageEl) {
       new MutationObserver(() => {
@@ -164,7 +178,7 @@
     }
   }
 
-  function inspectPath(e) {
+  function inspectPath(e, pageRoot) {
     const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
     let hitText = false;
     let hitInteractive = false;
@@ -175,6 +189,8 @@
       const node = path[i];
       if (!node || node.nodeType !== 1) continue;
       if (node.tagName === 'IFRAME') {
+        // The child document will supply the actual hit target.
+        if (node.matches('#azure-project .azure-project-frame > iframe')) return;
         hitIframe = true;
         break;
       }
@@ -198,56 +214,47 @@
     overStageCanvas = hitCanvas && !hitInteractive;
     lastPathInteractive = hitInteractive;
 
-    if (hitText !== isText) {
-      isText = hitText;
-      root.classList.toggle('cc-text', isText);
-      if (isText) hide();
-    }
+    isText = hitText;
+    pageRoot.classList.toggle('cc-text', isText);
+    if (isText) hide();
 
     syncMode();
     if (!isText) show();
   }
 
-  window.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch') {
-      hide();
-      return;
-    }
-    if (!mounted) mount();
-    lastX = e.clientX;
-    lastY = e.clientY;
-    inspectPath(e);
-    applyTransform();
-  }, { capture: true, passive: true });
-
-  window.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch') {
-      hide();
-      return;
-    }
-    if (!mounted) mount();
-    lastX = e.clientX;
-    lastY = e.clientY;
-    inspectPath(e);
-    applyTransform();
-  }, { capture: true, passive: true });
-
-  window.addEventListener('pointerup', (e) => {
-    if (e.pointerType === 'touch') return;
-    if (mounted) {
-      inspectPath(e);
+  function bindPointerEvents(view, frame = null) {
+    const doc = view.document;
+    const pageRoot = doc.documentElement;
+    if (frame) pageRoot.classList.add('cc-active');
+    function track(e) {
+      // Only the live chapter can update the cursor during a two-frame swap.
+      if (frame && (frame.inert || !frame.isConnected)) return;
+      if (e.pointerType === 'touch') { hide(); return; }
+      if (!mounted) mount();
+      // #azure-project and its iframe are full viewport and borderless.
+      // Their client coordinates already match, with no layout read per move.
+      lastX = e.clientX;
+      lastY = e.clientY;
+      inspectPath(e, pageRoot);
       applyTransform();
     }
-  }, { capture: true, passive: true });
+    for (const type of ['pointerover', 'pointermove', 'pointerdown', 'pointerup']) {
+      view.addEventListener(type, track, {capture:true, passive:true});
+    }
+    doc.addEventListener('pointerout', e => {
+      if (e.relatedTarget || (frame && (frame.inert || !frame.isConnected))) return;
+      pageRoot.classList.remove('cc-text');
+      hide();
+    }, true);
+    view.addEventListener('blur', () => {
+      if (!doc.hasFocus() && (!frame || (frame.isConnected && !frame.inert))) hide();
+    });
+    doc.addEventListener('visibilitychange', () => {
+      if (doc.hidden && (!frame || (frame.isConnected && !frame.inert))) hide();
+    });
+  }
 
-  document.addEventListener('pointerout', (e) => {
-    if (!e.relatedTarget) hide();
-  }, true);
-
-  window.addEventListener('blur', hide);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) hide();
-  });
+  bindPointerEvents(window);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', mount, { once: true });

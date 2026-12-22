@@ -1,30 +1,30 @@
 @font-face {
   font-family: 'Portfolio Han Sans SC';
-  src: url('../moon-chase/view/assets/source-han-heavy-CZtRgIkj.woff2') format('woff2');
+  src: url('../../fonts/source-han-heavy.woff2') format('woff2');
   font-weight: 900;
   font-display: swap;
 }
 @font-face {
   font-family: 'Portfolio Han Sans SC';
-  src: url('../moon-chase/view/assets/source-han-bold-EYS42pFI.woff2') format('woff2');
+  src: url('../../fonts/source-han-bold.woff2') format('woff2');
   font-weight: 700;
   font-display: swap;
 }
 @font-face {
   font-family: 'Portfolio Han Sans SC';
-  src: url('../moon-chase/view/assets/source-han-regular-DoL0oSyE.woff2') format('woff2');
+  src: url('../../fonts/source-han-regular.woff2') format('woff2');
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: 'Piggy Pixel';
-  src: url('../moon-chase/view/assets/ark-pixel-12px-monospaced-zh_hans.ttf-DqUtKV5B.woff2') format('woff2');
+  src: url('../../fonts/ark-pixel-12px-monospaced-zh_hans.ttf.woff2') format('woff2');
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: 'Detail Syncopate';
-  src: url('../moon-chase/view/assets/syncopate-0-304cOcJK.woff2') format('woff2');
+  src: url('../../fonts/syncopate-0.woff2') format('woff2');
   font-weight: 700;
   font-display: swap;
 }

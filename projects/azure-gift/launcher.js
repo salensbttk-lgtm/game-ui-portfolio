@@ -3,7 +3,7 @@ import {bootFilmFrame} from './boot-film.js';
 const filmUrl = new URL('./media/crt-start-v2-30.mp4', import.meta.url);
 const destinations = new Set(['close', 'home', 'resume', 'select', 'next']);
 
-const BUILD_TAG = '20261221-covers-v2';
+const BUILD_TAG = '20261222-cursor-wipe';
 const PROJECT_REGISTRY = {
   1: {
     title: 'MOON CHASE · 嫦娥 · 金秋追月',

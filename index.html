@@ -8,20 +8,53 @@
       const p = new URLSearchParams(location.search);
       const forceMobile = p.get('mobile') === '1';
       const forceDesktop = p.get('desktop') === '1';
+      if (p.get('capture') === '1') document.documentElement.classList.add('clean-capture');
       const coarseSmall = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) <= 820;
       const mobileUa = /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) && innerWidth <= 900;
       if (!forceDesktop && (forceMobile || coarseSmall || mobileUa)) {
         window.__MOBILE_LITE__ = true;
-        document.documentElement.classList.add('mobile-lite');
+        const root = document.documentElement;
+        root.classList.add('mobile-lite');
+        if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward' && history.state?.archive) {
+          window.__archiveBack = history.state.archive;
+          if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            root.dataset.mobileReturn = '';
+            setTimeout(() => delete root.dataset.mobileReturn, 5000);
+          }
+        }
+        window.__mobileStage = './mobile-thumbs/stage-hero-hd.webp';
+        const stage = new Image();
+        stage.fetchPriority = 'high';
+        stage.src = window.__mobileStage;
+        window.__stageReady = stage.decode().catch(() => {
+          window.__mobileStage = './mobile-thumbs/stage-hero-wide.jpg?v=20261222-s2';
+          stage.src = window.__mobileStage;
+          return stage.decode().catch(() => {});
+        });
+        try {
+          const pass = JSON.parse(sessionStorage.getItem('piggy-dither-handoff'));
+          if (pass?.mode === 'wipe' && Date.now() - pass.time < 15000 &&
+              pass.url === location.pathname + location.search + location.hash &&
+              !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            root.dataset.mobileReturn = '';
+            setTimeout(() => delete root.dataset.mobileReturn, 5000);
+          }
+        } catch {}
+      } else {
+        for (const path of ['./scene-16x9.jpg','./depth-16x9.jpg']) {
+          const link = document.createElement('link');
+          Object.assign(link, {rel:'preload', as:'image', href:path, crossOrigin:'anonymous'});
+          document.head.append(link);
+        }
       }
     })();
   </script>
   <link rel="preload" href="./fonts/syncopate-0.woff2" as="font" type="font/woff2" crossorigin="anonymous">
-  <link rel="preload" href="./scene-16x9.jpg" as="image" crossorigin="anonymous">
-  <link rel="preload" href="./depth-16x9.jpg" as="image" crossorigin="anonymous">
+  <style>html[data-mobile-return]::after{content:'';position:fixed;inset:0;background:#C0FF04;z-index:100000;pointer-events:none}</style>
   <title>MONOLITH // 3D Depth-Projected Mesh + Dither Shader (16:9)</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./crt-screen.css?v=20261222-close4">
+  <link rel="stylesheet" href="./crt-screen.css?v=20261222-r6">
+  <script src="./boot-crt-overlay.js?v=20261222-bezel1"></script>
   <link rel="stylesheet" href="./projects/azure-gift/launcher.css">
   <style>
     @font-face {
@@ -43,7 +76,7 @@
     }
     @font-face {
       font-family: 'Ark Pixel';
-      src: url('./fonts/ark-pixel-12px-monospaced-zh_hans.ttf.woff2') format('woff2');
+      src: url('./projects/shared/fonts/source-han-sans-sc/2.005R/page-pixel.woff2') format('woff2');
       font-style: normal; font-weight: 400; font-display: swap;
     }
     :root {
@@ -126,7 +159,7 @@
       position: absolute; inset: 0; z-index: 17; pointer-events: none;
       color: var(--ice); font: inherit;
       font-variant-numeric: tabular-nums; letter-spacing: 0;
-      text-shadow: 0 0 8px rgba(255, 255, 255, 0.56), 0 0 18px rgba(255, 255, 255, 0.28), 0 0 30px rgba(255, 255, 255, 0.12);
+      text-shadow: 0 0 10px rgba(255, 255, 255, 0.42);
       transition: opacity .24s ease;
     }
     #stage.archive-off :is(#archive-hud,#hud-layer),
@@ -416,8 +449,7 @@
     #network-glow {
       position:absolute; inset:0; z-index:15; pointer-events:none;
       transform:translateZ(0);
-      filter: drop-shadow(0 0 1px rgb(220 238 255 / var(--phosphor)))
-              drop-shadow(0 0 4px rgb(185 220 255 / calc(var(--phosphor)*.50)));
+      filter: drop-shadow(0 0 2px rgb(210 235 255 / calc(var(--phosphor)*.75)));
     }
     #stage.glow-off #network-glow { filter: none; }
     #float-network text { stroke: none; }
@@ -747,6 +779,17 @@
       opacity: 1;
       isolation: isolate;
       transition: opacity .3s ease;
+    }
+    #startup-loader[data-slow]::before {
+      content:''; position:absolute; inset:0; z-index:1; pointer-events:none;
+      background:center / cover no-repeat url('./mobile-thumbs/stage-hero-hd.webp');
+      opacity:.21; transform:translateZ(0);
+    }
+    #startup-loader[data-slow] #startup-smoke-canvas { z-index:0; }
+    #startup-retry {
+      position:absolute; z-index:15; bottom:9%; left:50%; transform:translateX(-50%);
+      border:1px solid var(--sl-acid); color:var(--sl-acid); background:var(--sl-bg);
+      padding:11px 20px; font:700 13px/1.4 ui-monospace, monospace; cursor:pointer;
     }
     #startup-loader.fading { opacity: 0; pointer-events: none; }
     #startup-loader.is-hidden { display: none; pointer-events: none; }
@@ -1257,12 +1300,16 @@
     body.startup-fallback #stage {
       background:#050606 url('./scene-16x9.jpg') center / cover no-repeat;
     }
+    html.clean-capture :is(#archive-hud, #hud-layer, #scanner-overlay, #network-glow, #controls-toggle, #controls-panel, #model-ink-controls, #monolith-cursor) {
+      display: none !important;
+      visibility: hidden !important;
+    }
     body.startup-fallback #webgl-canvas { visibility:hidden; }
   </style>
   <link rel="stylesheet" href="./cursors/custom-cursor.css?v=20261222-v4">
-  <link rel="stylesheet" href="./mobile-archive.css?v=20261222-m15">
-  <script defer src="./cursors/custom-cursor.js?v=20261222-v4"></script>
-  <script defer src="./mobile-archive.js?v=20261222-m12"></script>
+  <link rel="stylesheet" href="./mobile-archive.css?v=20261222-r5">
+  <script defer src="./cursors/custom-cursor.js?v=20261222-v5"></script>
+  <script defer src="./mobile-archive.js?v=20261222-r9"></script>
 </head>
 <body class="startup-loading">
   <div id="startup-loader" role="status" aria-label="加载作品集">
@@ -1354,7 +1401,7 @@
   </div>
   <script>
     (() => {
-      if (window.__MOBILE_LITE__) return;
+      const isMobileLite = !!window.__MOBILE_LITE__;
       const overlay = document.getElementById('startup-loader');
       const smokeCanvas = document.getElementById('startup-smoke-canvas');
       const meterTrack = document.getElementById('startup-progress');
@@ -1372,8 +1419,19 @@
 
       const body = document.body;
       const started = performance.now();
-      const fromProject = location.search === '?from=project';
-      if (fromProject) history.replaceState(history.state, '', location.pathname + location.hash);
+      const searchParams = new URLSearchParams(location.search);
+      const fromProject = searchParams.get('from') === 'project';
+      if (fromProject) {
+        searchParams.delete('from');
+        const nextSearch = searchParams.toString();
+        history.replaceState(history.state, '', location.pathname + (nextSearch ? '?' + nextSearch : '') + location.hash);
+      }
+      if (isMobileLite && (window.__archiveBack || fromProject || searchParams.get('select') === '1' ||
+          /^0?[1-5]$/.test(searchParams.get('disc')) || searchParams.get('resume') === '1' || location.hash === '#resume')) {
+        body.classList.remove('startup-loading', 'startup-building', 'startup-fallback');
+        overlay?.remove();
+        return;
+      }
 
       const weights = { download: 65, rig: 11, albums: 7, landscape: 5, depth: 4, screen: 3, paper: 3, scene: 2 };
       const received = {};
@@ -1395,6 +1453,8 @@
 
       let splitStartedAt = Infinity;
       let splitTriggered = false;
+      let resolveSplit = null;
+      const splitReady = new Promise((r) => { resolveSplit = r; });
       let exitStarted = false;
       let displayedPct = -1;
       let lastLitTicks = -1;
@@ -1402,8 +1462,94 @@
       let ambientBeat = -1;
       let pulseTimer = 0;
 
-      // Single shared WebGL context for dot-matrix smoke + direct transparent Bayer dissolve
+      // Single shared WebGL context (desktop) OR zero-WebGL 2D canvas static Bayer smoke + dissolve (mobile-lite)
       let smokeGl = null, smokeReady = false, smokeU = null, lastSmokeDraw = -Infinity;
+      let smoke2d = null, smoke2dReady = false, smoke2dImg = null, smoke2dBase = null, smoke2dBuf = null;
+      const BAYER8_CPU = [
+         0,32, 8,40, 2,34,10,42,
+        48,16,56,24,50,18,58,26,
+        12,44, 4,36,14,46, 6,38,
+        60,28,52,20,62,30,54,22,
+         3,35,11,43, 1,33, 9,41,
+        51,19,59,27,49,17,57,25,
+        15,47, 7,39,13,45, 5,37,
+        63,31,55,23,61,29,53,21,
+      ];
+
+      function initMobileSmoke2d() {
+        smoke2d = smokeCanvas.getContext('2d', { alpha: true });
+        if (!smoke2d) return;
+        sizeMobileSmoke2d();
+        const bgImg = new Image();
+        bgImg.decoding = 'async';
+        bgImg.onload = () => {
+          smoke2dImg = bgImg;
+          renderMobileSmokeBase();
+        };
+        bgImg.src = './mobile-thumbs/loader-smoke-bg.png?v=20261222-s2';
+        smoke2dReady = true;
+        renderMobileSmokeBase();
+        overlay.style.background = 'transparent';
+      }
+
+      function sizeMobileSmoke2d() {
+        if (!smoke2d) return;
+        const aspect = Math.max(0.35, Math.min(3, window.innerWidth / Math.max(1, window.innerHeight)));
+        const h = aspect < 1 ? 192 : 120;
+        const w = Math.max(64, Math.round(h * aspect));
+        if (smokeCanvas.width !== w || smokeCanvas.height !== h) {
+          smokeCanvas.width = w;
+          smokeCanvas.height = h;
+          smoke2dBase = null;
+          smoke2dBuf = null;
+          renderMobileSmokeBase();
+        }
+      }
+
+      function renderMobileSmokeBase() {
+        if (!smoke2d || !smokeCanvas.width || !smokeCanvas.height) return;
+        const w = smokeCanvas.width, h = smokeCanvas.height;
+        smoke2d.imageSmoothingEnabled = false;
+        smoke2d.fillStyle = '#07080a';
+        smoke2d.fillRect(0, 0, w, h);
+        if (smoke2dImg && smoke2dImg.naturalWidth > 0) {
+          const iw = smoke2dImg.naturalWidth, ih = smoke2dImg.naturalHeight;
+          const sc = Math.max(w / iw, h / ih);
+          const dw = iw * sc, dh = ih * sc;
+          smoke2d.drawImage(smoke2dImg, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+        }
+        smoke2dBase = smoke2d.getImageData(0, 0, w, h).data;
+        smoke2dBuf = smoke2d.createImageData(w, h);
+      }
+
+      function drawMobileDissolve2d(dissolve) {
+        if (!smoke2d || !smoke2dBase || !smoke2dBuf) return;
+        const w = smokeCanvas.width, h = smokeCanvas.height;
+        const src = smoke2dBase, dst = smoke2dBuf.data;
+        const spread = 0.52;
+        const rimGate = Math.min(1, dissolve / 0.14);
+        for (let y = 0; y < h; y++) {
+          const by = (y & 7) << 3;
+          const ny = y / h;
+          for (let x = 0; x < w; x++) {
+            const p = (y * w + x) << 2;
+            const wave = 0.5 + 0.28 * Math.sin(x * 0.055 + ny * 3.1) + 0.22 * Math.cos(y * 0.048 - (x / w) * 3.8);
+            const remain = (1.0 - dissolve) * (1.0 + spread) - (1.0 - wave) * spread;
+            const thr = (BAYER8_CPU[by | (x & 7)] + 0.5) / 64.0;
+            if (remain < thr) {
+              dst[p + 3] = 0;
+            } else {
+              const delta = remain - thr;
+              if (delta < 0.14 && rimGate > 0.05 && BAYER8_CPU[(((y + 5) & 7) << 3) | ((x + 3) & 7)] < 52 * rimGate) {
+                dst[p] = 192; dst[p + 1] = 255; dst[p + 2] = 4; dst[p + 3] = 255;
+              } else {
+                dst[p] = src[p]; dst[p + 1] = src[p + 1]; dst[p + 2] = src[p + 2]; dst[p + 3] = 255;
+              }
+            }
+          }
+        }
+        smoke2d.putImageData(smoke2dBuf, 0, 0);
+      }
 
       function schedule(fn, ms) {
         const id = setTimeout(fn, ms);
@@ -1459,25 +1605,37 @@
         overlay.remove();
       }
 
-      function fadeFallback() {
+      // A deadline may offer recovery, but cannot declare an unpainted model ready.
+      function slowLoad() {
+        if (phase !== 'loading' || isMobileLite) return;
+        overlay.toggleAttribute('data-slow', true);
+      }
+      function showRetry(failed = false) {
         if (phase !== 'loading') return;
-        phase = 'fallback';
-        body.classList.add('startup-fallback');
-        overlay.classList.add('fading');
+        if (isMobileLite) {
+          received.download = 1;
+          if (!splitTriggered) { splitTriggered = true; splitStartedAt = performance.now(); }
+          return;
+        }
+        slowLoad();
+        let button = overlay.querySelector('#startup-retry');
+        if (!button) {
+          button = document.createElement('button');
+          button.id = 'startup-retry';
+          button.type = 'button';
+          button.addEventListener('click', () => location.reload());
+          overlay.append(button);
+        }
+        button.textContent = failed ? '加载失败 · 点击重试' : '加载时间较长 · 点击重试';
       }
-
-      function failOpen() {
-        if (phase === 'building' && !firstBuildPaint) { abandonBuild(); return; }
-        if (phase === 'loading') fadeFallback();
-        if (phase === 'fallback') { phase = 'released'; unlock(); }
-        removeCover();
-      }
-
-      const fadeDeadline = setTimeout(fadeFallback, 9500);
-      const hardDeadline = setTimeout(failOpen, 10000);
+      const fadeDeadline = setTimeout(slowLoad, 9500);
+      const hardDeadline = setTimeout(showRetry, isMobileLite ? 10000 : 24000);
 
       const startup = window.monolithStartup = {
         fromProject,
+        splitReady,
+        modelBuffer,
+        failed() { showRetry(true); },
         startAtMonitor() {
           phase = 'ready';
           unlock();
@@ -1523,36 +1681,60 @@
         }
       };
 
-      async function downloadRig(signal) {
-        const response = await fetch('./disc-tray/rig.glb', { signal });
-        if (!response.ok) throw Error('Rig download failed (' + response.status + ')');
-        const declared = Number(response.headers.get('Content-Length'));
-        const total = Number.isSafeInteger(declared) && declared > 0 && declared < 134217728 ? declared : 11_600_000;
-        if (!response.body) {
-          const buffer = await response.arrayBuffer();
-          startup.mark('download');
+      // Static hosts can serve .gz as a file or transparently decompress it.
+      // Keep the raw originals for unsupported browsers and partial deployments.
+      async function modelBuffer(path, version, expectedSize, signal, report) {
+        async function read(packed) {
+          const url = path + (packed ? '.gz' : '') + version;
+          const response = await fetch(url, { signal });
+          if (!response.ok) throw Error('Model asset unavailable (' + response.status + ')');
+          const declared = Number(response.headers.get('Content-Length'));
+          const size = declared > 0 ? declared : expectedSize;
+          let buffer;
+          if (report && response.body) {
+            const reader = response.body.getReader();
+            const chunks = [];
+            let count = 0;
+            for (;;) {
+              const {done, value} = await reader.read();
+              if (done) break;
+              chunks.push(value);
+              count += value.byteLength;
+              if (size) report(Math.min(.99, count / size));
+            }
+            buffer = await new Blob(chunks).arrayBuffer();
+          } else {
+            buffer = await response.arrayBuffer();
+          }
+          const header = new Uint8Array(buffer, 0, Math.min(2, buffer.byteLength));
+          if (packed && header[0] === 31 && header[1] === 139) {
+            const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+            buffer = await new Response(stream).arrayBuffer();
+          }
+          // GLB 2.0 declares its own length, so future exports may change size.
+          const view = new DataView(buffer);
+          const valid = expectedSize ? buffer.byteLength === expectedSize :
+            buffer.byteLength >= 20 && view.getUint32(0, true) === 0x46546c67 &&
+            view.getUint32(4, true) === 2 && view.getUint32(8, true) === buffer.byteLength;
+          if (!valid) throw Error('Incomplete model asset: ' + path);
           return buffer;
         }
-        const reader = response.body.getReader();
-        let bytes = new Uint8Array(total), receivedBytes = 0;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const end = receivedBytes + value.byteLength;
-          if (end > bytes.length) {
-            const grown = new Uint8Array(Math.max(end, Math.ceil(bytes.length * 1.4)));
-            grown.set(bytes);
-            bytes = grown;
-          }
-          bytes.set(value, receivedBytes);
-          receivedBytes = end;
-          startup.mark('download', Math.min(.99, receivedBytes / total));
-          const status = document.getElementById('rig-status');
-          const text = 'LOADING RIG · ' + Math.min(99, Math.floor(100 * receivedBytes / total)) + '%';
-          if (status && status.textContent !== text) status.textContent = text;
+        if (typeof DecompressionStream === 'function') {
+          try { return await read(true); }
+          catch (error) { if (signal?.aborted) throw error; }
         }
+        return read(false);
+      }
+
+      async function downloadRig(signal) {
+        const status = document.getElementById('rig-status');
+        const buffer = await modelBuffer('./disc-tray/rig.glb', '?v=20261222-opt3', null, signal, fraction => {
+          startup.mark('download', fraction);
+          const text = 'LOADING RIG · ' + Math.floor(100 * fraction) + '%';
+          if (status && status.textContent !== text) status.textContent = text;
+        });
         startup.mark('download');
-        return receivedBytes === bytes.length ? bytes.buffer : bytes.buffer.slice(0, receivedBytes);
+        return buffer;
       }
 
       function startRigDownload() {
@@ -1579,6 +1761,8 @@
         phase = 'building';
         clearTimeout(fadeDeadline);
         clearTimeout(hardDeadline);
+        delete overlay.dataset.slow;
+        overlay.querySelector('#startup-retry')?.remove();
         body.classList.replace('startup-loading', 'startup-building');
         try {
           abortBuild = beginScene();
@@ -1586,7 +1770,7 @@
         } catch (error) {
           console.warn('Home construction unavailable', error);
           phase = 'loading';
-          failOpen();
+          showRetry(true);
         }
       }
 
@@ -1785,10 +1969,13 @@
         const clamped = Math.max(0, Math.min(100, Math.round(pct)));
         const count = Math.round((zipperTicks.length * clamped) / 100);
         if (count !== lastLitTicks || !showHead) {
-          for (let i = 0; i < zipperTicks.length; i++) {
+          const start = lastLitTicks < 0 ? 0 : Math.max(0, Math.min(count, lastLitTicks) - 2);
+          const end = lastLitTicks < 0 ? zipperTicks.length : Math.max(count, lastLitTicks);
+          for (let i = start; i < end; i++) {
             const lit = i < count;
             const head = showHead && lit && i >= Math.max(0, count - 2) && clamped < 100;
-            zipperTicks[i].className = head ? 'lit head' : lit ? 'lit' : '';
+            const next = head ? 'lit head' : lit ? 'lit' : '';
+            if (zipperTicks[i].className !== next) zipperTicks[i].className = next;
           }
           lastLitTicks = count;
         }
@@ -1844,20 +2031,22 @@
             }
             if (allowScramble) {
               const decodeRatio = Math.min(1, (now - r.decodeStart) / 310);
-              r.labelEl.textContent = decodeRatio < 1
+              const label = decodeRatio < 1
                 ? scrambleText(r.label, decodeRatio, stepSeed + i * 5)
                 : r.label;
-            } else {
+              if (r.labelEl.textContent !== label) r.labelEl.textContent = label;
+            } else if (r.labelEl.textContent !== r.label) {
               r.labelEl.textContent = r.label;
             }
-            r.statusEl.textContent = `${Math.round(pct)}%`;
+            const status = `${Math.round(pct)}%`;
+            if (r.statusEl.textContent !== status) r.statusEl.textContent = status;
           } else {
             if (r.state !== 'idle') {
               r.state = 'idle';
               r.rowEl.classList.remove('is-active', 'is-done', 'is-flash');
             }
-            r.labelEl.textContent = r.label;
-            r.statusEl.textContent = '--';
+            if (r.labelEl.textContent !== r.label) r.labelEl.textContent = r.label;
+            if (r.statusEl.textContent !== '--') r.statusEl.textContent = '--';
           }
         }
       }
@@ -2019,21 +2208,23 @@
 
       function sizeSmoke() {
         if (!smokeReady) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-        const w = Math.max(1, Math.floor(window.innerWidth * dpr * 0.5));
-        const h = Math.max(1, Math.floor(window.innerHeight * dpr * 0.5));
+        // Align backing store directly to 8x8 Bayer dot grid (1/3~1/4 res + pixelated upscaling = ~10x faster, identical crisp dots!)
+        const budget = 420 * 240;
+        const scale = Math.min(0.32, Math.sqrt(budget / Math.max(1, window.innerWidth * window.innerHeight)));
+        const w = Math.max(1, Math.floor(window.innerWidth * scale));
+        const h = Math.max(1, Math.floor(window.innerHeight * scale));
         if (smokeCanvas.width !== w || smokeCanvas.height !== h) {
           smokeCanvas.width = w;
           smokeCanvas.height = h;
           smokeGl.viewport(0, 0, w, h);
         }
         smokeGl.uniform2f(smokeU.res, w, h);
-        smokeGl.uniform1f(smokeU.pixel, 2.0);
+        smokeGl.uniform1f(smokeU.pixel, 1.0);
       }
 
       function drawSmoke(now, dissolve = 0.0, force = false) {
         if (!smokeReady) return;
-        const minInterval = dissolve > 0.001 ? 24 : 33;
+        const minInterval = dissolve > 0.001 ? 28 : 50;
         if (!force && now - lastSmokeDraw < minInterval && lastSmokeDraw > 0) return;
         lastSmokeDraw = now;
         smokeGl.clearColor(0, 0, 0, 0);
@@ -2055,7 +2246,42 @@
         updateRows(100, performance.now());
         centerBlockEl.classList.add('is-all-locked', 'is-pulse');
 
-        // Start real 3D homepage construction underneath immediately so it is live as soon as holes open!
+        // Start real 3D homepage construction underneath immediately (desktop) or unlock static home (mobile-lite)
+        if (isMobileLite) {
+          clearTimeout(fadeDeadline);
+          clearTimeout(hardDeadline);
+          body.classList.remove('startup-loading', 'startup-building', 'startup-fallback');
+          phase = 'ready';
+          if (reduced.matches || !smoke2dReady) {
+            overlay.classList.add('fading');
+            fadeRemoval = setTimeout(removeCover, 220);
+            return;
+          }
+          const tHold = performance.now();
+          const waitThenMobileDissolve = (now) => {
+            if (!overlayPresent) return;
+            if (now - tHold < 110) { dissolveFrame = requestAnimationFrame(waitThenMobileDissolve); return; }
+            centerBlockEl.classList.remove('is-all-locked', 'is-pulse');
+            overlay.style.background = 'transparent';
+            overlay.classList.add('is-exiting');
+            const dissolveMs = 520;
+            const t0 = performance.now();
+            const easeInOutCubic = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+            const step = (ts) => {
+              if (!overlayPresent) return;
+              const u = Math.min(1, (ts - t0) / dissolveMs);
+              if (u < 1) {
+                drawMobileDissolve2d(easeInOutCubic(u));
+                dissolveFrame = requestAnimationFrame(step);
+              } else {
+                removeCover();
+              }
+            };
+            dissolveFrame = requestAnimationFrame(step);
+          };
+          dissolveFrame = requestAnimationFrame(waitThenMobileDissolve);
+          return;
+        }
         showBuild();
 
         if (reduced.matches || !smokeReady) return;
@@ -2065,7 +2291,7 @@
         const waitThenDissolve = (now) => {
           if (!overlayPresent) return;
           const waited = now - waitStart;
-          if (waited < 110 || (!firstBuildPaint && waited < 240)) {
+          if (waited < 110 || !firstBuildPaint) {
             dissolveFrame = requestAnimationFrame(waitThenDissolve);
             return;
           }
@@ -2107,6 +2333,7 @@
           overlay.classList.add('is-split');
           splitTriggered = true;
           splitStartedAt = performance.now();
+          resolveSplit?.();
           return;
         }
 
@@ -2152,15 +2379,13 @@
           overlay.classList.add('is-split');
           splitTriggered = true;
           splitStartedAt = performance.now();
+          resolveSplit?.();
           sizeZipper();
         }, typingEndMs + holdAfterTypeMs + sliceLeadMs);
       }
 
       function tick(now) {
         if (!overlayPresent) return;
-        const age = Math.max(0, now - started);
-        if (phase === 'loading' && age >= 9500) fadeFallback();
-        if (phase === 'loading' && age >= 10000) { failOpen(); return; }
 
         if (!exitStarted) drawSmoke(now);
 
@@ -2170,9 +2395,11 @@
           for (const key in weights) fraction += weights[key] * (received[key] || 0);
 
           const loadAge = Math.max(0, now - splitStartedAt - 120);
-          // Minimum ~1.55s after split (~2.4s total) so 5 rows & zipper play smoothly even on local cache
-          const minLoadMs = reduced.matches ? 200 : 1550;
-          const full = fraction >= 100 && !!beginScene && loadAge >= minLoadMs;
+          // Minimum ~1.55s after split on desktop, ~1.25s on mobile-lite so 5 rows & zipper play smoothly
+          const minLoadMs = reduced.matches ? 200 : (isMobileLite ? 1250 : 1550);
+          const full = isMobileLite
+            ? (fraction >= 100 && loadAge >= minLoadMs)
+            : (fraction >= 100 && !!beginScene && loadAge >= minLoadMs);
           const ceiling = Math.min(99, Math.floor((loadAge / minLoadMs) * 99));
           const pct = full ? 100 : Math.min(ceiling, Math.floor(fraction));
 
@@ -2190,15 +2417,28 @@
       function onResize() {
         computeSplitOffsets();
         sizeZipper();
-        sizeSmoke();
+        if (isMobileLite) sizeMobileSmoke2d();
+        else sizeSmoke();
       }
       window.addEventListener('resize', onResize, { passive: true });
 
-      // Start background dot-matrix smoke + rig download + typewriter intro immediately
-      initSmokeBackdrop();
-      rigDownload = startRigDownload();
-      startIntro();
-      coverFrame = requestAnimationFrame(tick);
+      if (isMobileLite) {
+        // Zero WebGL & zero 3D GLB download: preload static hero image + play full loader & Bayer dissolve!
+        initMobileSmoke2d();
+        for (const key in weights) received[key] = key === 'download' ? 0.25 : 1;
+        window.__stageReady.then(() => { received.download = 1; });
+        startIntro();
+        coverFrame = requestAnimationFrame(tick);
+      } else {
+        // Start background dot-matrix smoke + rig download + typewriter intro immediately
+        rigDownload = startRigDownload();
+        initSmokeBackdrop();
+        // Start the character clock after the first smoke frame can be presented.
+        requestAnimationFrame(() => {
+          startIntro();
+          coverFrame = requestAnimationFrame(tick);
+        });
+      }
     })();
   </script>
   <div id="stage" inert>
@@ -2441,8 +2681,8 @@
         </div>
         <div class="ctrl-row">
           <label for="front-fog-range">Front Fog</label>
-          <input id="front-fog-range" type="range" min="0.0" max="1.5" step="0.05" value="0.55" />
-          <span class="ctrl-val" id="front-fog-val">0.55</span>
+          <input id="front-fog-range" type="range" min="0.0" max="1.5" step="0.05" value="0.00" />
+          <span class="ctrl-val" id="front-fog-val">0.00</span>
         </div>
         <div class="ctrl-row">
           <label for="base-dither-range">Model Halftone</label>
@@ -2493,24 +2733,37 @@
   </script>
 
   <script type="module">
-    import * as THREE from 'three';
-    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-    import { createDiscShowcase, DISC_COPY } from './disc-showcase.js?v=20261222-zh3';
-    import { createAzureProject } from './projects/azure-gift/launcher.js?v=20261221-covers-v2';
-    import { createCrtDisplay } from './crt-screen.js?v=20261222-close3';
-    import { createCrtFocus } from './crt-focus.js?v=20261221-charcoal-v1';
-    import { loadAlbumResources, sortCaseTransparency } from './disc-tray/album.js';
-    import { buildOrganizer, gpuResources, organizerScan } from './disc-tray/organizer.js';
-    import { createFloatRig } from './float-rig.js?v=20261221-line-alpha';
-    import { createResumePaper } from './resume-paper.js?v=20261216-home';
-
-    if (window.__MOBILE_LITE__) {
-      await new Promise(() => {});
-    }
+    if (!window.__MOBILE_LITE__) {
+    const [
+      THREE,
+      { GLTFLoader },
+      { createDiscShowcase, DISC_COPY },
+      { createAzureProject },
+      { createCrtDisplay },
+      { createCrtFocus },
+      { loadAlbumResources, sortCaseTransparency },
+      { buildOrganizer, gpuResources, organizerScan },
+      { createFloatRig },
+      { createResumePaper }
+    ] = await Promise.all([
+      import('three'),
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('./disc-showcase.js?v=20261222-r11'),
+      import('./projects/azure-gift/launcher.js?v=20261222-cursor-wipe'),
+      import('./crt-screen.js?v=20261222-r6'),
+      import('./crt-focus.js?v=20261222-r6'),
+      import('./disc-tray/album.js?v=20261222-r11'),
+      import('./disc-tray/organizer.js?v=20261222-r11'),
+      import('./float-rig.js?v=20261221-line-alpha'),
+      import('./resume-paper.js?v=20261222-r10')
+    ]).catch(error=>{ window.monolithStartup.failed(); throw error; });
 
     const startup=window.monolithStartup;
-    if(startup.phase==='loading'&&!document.hidden)
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const nextBootFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    if (startup.phase === 'loading' && !document.hidden) {
+      await nextBootFrame();
+      await nextBootFrame();
+    }
 
     // Populate SVG vertical ticks
     (function buildRulerTicks() {
@@ -2537,13 +2790,20 @@
     // =========================================================================
     const canvas = document.getElementById('webgl-canvas');
     const stageEl = document.getElementById('stage');
+    canvas.addEventListener('webglcontextcreationerror',()=>startup.failed(),{once:true});
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
       powerPreference: 'high-performance'
     });
-    // Cap DPR at 1.25: visually identical under the 2.5px dither grid while cutting GPU fill-rate by ~60%!
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    // Cap DPR at 1.25 and total pixel budget at ~2.1M px so 4K/5K displays stay silky smooth under the 2.5px dither grid
+    function computeRenderDpr(w, h) {
+      const base = Math.min(window.devicePixelRatio || 1, 1.25);
+      const maxPixels = 1920 * 1080 * 1.05;
+      const area = Math.max(1, w * h);
+      return Math.min(base, Math.sqrt(maxPixels / area));
+    }
+    let dpr = computeRenderDpr(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(dpr);
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.autoClear = false;
@@ -2558,7 +2818,7 @@
       if (typeof DecompressionStream === 'function') {
         try {
           const response = await fetch('./disc-tray/assets/studio-room-r164.rgba16f.gz', {
-            signal: AbortSignal.timeout(3500)
+            signal: AbortSignal.timeout(18000)
           });
           if (!response.ok) throw Error('Studio environment download failed');
           const payload = await response.arrayBuffer();
@@ -2587,6 +2847,7 @@
       }
     }
     const studioEnvironment = loadStudioEnvironment();
+    if (!startup.fromProject && !document.hidden) await nextBootFrame();
 
     let rtWidth = Math.floor(window.innerWidth * dpr);
     let rtHeight = Math.floor(window.innerHeight * dpr);
@@ -2619,12 +2880,12 @@
     const orbitRadius = PROJ_CAM_Z - orbitPivot.z; // 20.0
 
     const texLoader = new THREE.TextureLoader();
-    const sceneTex = texLoader.load('./scene-16x9.jpg',()=>startup.mark('landscape'));
+    const sceneTex = texLoader.load('./scene-16x9.jpg',()=>startup.mark('landscape'),undefined,()=>startup.failed());
     sceneTex.minFilter = THREE.LinearFilter;
     sceneTex.magFilter = THREE.LinearFilter;
     sceneTex.wrapS = sceneTex.wrapT = THREE.ClampToEdgeWrapping;
 
-    const depthTex = texLoader.load('./depth-16x9.jpg',()=>startup.mark('depth'));
+    const depthTex = texLoader.load('./depth-16x9.jpg',()=>startup.mark('depth'),undefined,()=>startup.failed());
     depthTex.minFilter = THREE.LinearFilter;
     depthTex.magFilter = THREE.LinearFilter;
     depthTex.wrapS = depthTex.wrapT = THREE.ClampToEdgeWrapping;
@@ -2872,7 +3133,7 @@
     });
 
     function createReliefGrid() {
-      const nx = 144, ny = 81, margin = 14;
+      const nx = 88, ny = 50, margin = 10;
       const width = nx + 2 * margin, height = ny + 2 * margin;
       const grid = new THREE.PlaneGeometry(1, 1, width, height);
       const { position, uv } = grid.attributes;
@@ -3190,6 +3451,7 @@
         }
       }));
     }
+    if (!startup.fromProject && !document.hidden) await nextBootFrame();
     const crtDisplay = createCrtDisplay({
       projects:DISC_COPY,
       onActivate(index) {
@@ -3252,7 +3514,7 @@
       }
     }
     const customScreenTex = crtFocus.texture;
-    startup.mark('screen');
+    crtDisplay.ready.then(()=>startup.mark('screen'),()=>startup.failed());
 
     function isWeatheredShellName(name) {
       return (
@@ -3604,18 +3866,52 @@
     let ditherComputer = false;
     const statusEl = document.getElementById('rig-status');
 
+    // Idle jobs must not start on the first interactive frame or during a drag.
+    let lastHomeInput = 0;
+    const touchHome = () => { lastHomeInput = performance.now(); };
+    for(const name of ['pointerdown','pointerup','pointermove','wheel'])
+      window.addEventListener(name,touchHome,{passive:true});
+    function idleAtHome(fn, delay = 90) {
+      function run() {
+        if(document.hidden || isDragging || showcase?.active || readerActive() || crtFocus.active ||
+            performance.now()-lastHomeInput < 350) {
+          setTimeout(run,350);
+          return;
+        }
+        fn();
+      }
+      setTimeout(() => {
+        if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1200});
+        else run();
+      },delay);
+    }
+    // Group small assembly steps into a short slice. Previously even an
+    // empty step held the following stage until the next animation frame.
+    let sliceStart = 0;
+    function yieldFrame() {
+      if (performance.now() - sliceStart < 4) return Promise.resolve();
+      return new Promise(resolve => requestAnimationFrame(() => {
+        sliceStart = performance.now();
+        resolve();
+      }));
+    }
     let trayAlbums=[],slotHover=null,hoveredSlot=-1,resumePaper=null,floatRig=null,showcase=null;
-    const resumeTexture=new THREE.TextureLoader().loadAsync('./resume-a4.jpg?v=20261222-qinrui').catch(()=>null);
+    const resumeURL='./resume-a4.jpg?v=20261222-qinrui';
+    if (!startup.fromProject && !document.hidden) await nextBootFrame();
     Promise.all([
+      // Decode the rig as soon as it arrives. The visible intro still owns
+      // the split and the start of construction.
       startup.takeRig().then(bytes=>new GLTFLoader().parseAsync(bytes,new URL('./disc-tray/',location.href).href)),
-      loadAlbumResources(renderer).then(resources=>{startup.mark('albums');return resources;}),
+      loadAlbumResources(renderer,resumeURL,startup.modelBuffer).then(resources=>{startup.mark('albums');return resources;}),
       studioEnvironment
-    ]).then(([gltf,albumResources,envTex]) => {
+    ]).then(async ([gltf,albumResources,envTex]) => {
         pcScene.environment = envTex;
         const root = gltf.scene;
         const imported=gpuResources(root);
-        const organizer=buildOrganizer(root,albumResources,enhanceComputerMaterial,addObjectRipple);
+        await yieldFrame();
+        const organizer=await buildOrganizer(root,albumResources,enhanceComputerMaterial,addObjectRipple,yieldFrame);
         slotHover=organizer;trayAlbums=organizer.albums.slice();
+        await yieldFrame();
         const oldTower=root.getObjectByName('复古机箱');
         const retiredTowerMeshes=new Set();oldTower?.traverse(o=>retiredTowerMeshes.add(o));
         const toRemove = [];
@@ -3689,20 +3985,24 @@
           towerNode.position.x -= 0.10;
         }
 
-        // Compute tight bounding box of the remaining computer rig and normalize scale
+        // Preserve exact original normalization scale (originally measured with 复古机箱 present before stripping)
         root.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(root);
         const center = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
 
         const targetWidth = 16.8;
-        const scale = targetWidth / Math.max(size.x, 0.01);
+        const scale = towerNode ? (targetWidth / Math.max(size.x, 0.01)) : 2.9182141667;
         root.scale.setScalar(scale);
-        root.position.set(
-          -center.x * scale,
-          -box.min.y * scale,
-          -center.z * scale
-        );
+        if (towerNode) {
+          root.position.set(
+            -center.x * scale,
+            -box.min.y * scale,
+            -center.z * scale
+          );
+        } else {
+          root.position.set(-0.7472882774, -6.1428408765, 3.1950127103);
+        }
 
         rigAnchor.add(root);
 
@@ -3832,10 +4132,8 @@
           if (screenObj) {
             crtFocus.attach(screenObj, floatRig.monitor);
             startup.whenReady(()=>{
-              crtDisplay.previews.warm();
-              const warm=()=>crtFocus.warm(renderer);
-              if ('requestIdleCallback' in window) requestIdleCallback(warm,{timeout:1600});
-              else setTimeout(warm,250);
+              idleAtHome(()=>crtDisplay.previews.warm(), 450);
+              idleAtHome(()=>crtFocus.warm(renderer), 900);
             });
             floatRig.monitor.updateMatrixWorld(true);
             const sBox = new THREE.Box3().setFromObject(screenObj);
@@ -3847,14 +4145,17 @@
           }
         }
         updateRigShadow();
-        buildXRayScannerRig();
+        await yieldFrame();
+        await buildXRayScannerRig();
+        await yieldFrame();
         if(rigParts.desktop.node){
           try{
             resumePaper=createResumePaper({desktop:floatRig.monitor,renderer,camera,keyLight:key,
-              button:document.getElementById('resume-replay'),reader:document.getElementById('resume-reader'),texturePromise:resumeTexture});
-            resumePaper.textureReady.then(ready=>{if(ready)startup.mark('paper');});
-          }catch(error){console.warn('resume paper unavailable',error);}
+              button:document.getElementById('resume-replay'),reader:document.getElementById('resume-reader'),texturePromise:Promise.resolve(albumResources.paperMap)});
+            resumePaper.textureReady.then(ready=>{if(ready)startup.mark('paper');else startup.failed();});
+          }catch(error){console.warn('resume paper unavailable',error);startup.failed();}
         }
+        await yieldFrame();
         const consolePart=rigParts.console.node;
         const slotMesh=consolePart?.getObjectByName('PS3_Slim_Mat_Plastic_0');
         // The recess lies on the -Z face of the imported chassis, before its scene transforms.
@@ -3869,7 +4170,7 @@
           },
           beamUV:ditherUniforms.uStageBeam.value,beamWidth:ditherUniforms.uStageWidth,
           stage:stageEl,canvas,hud:document.getElementById('disc-gallery'),slot:driveSlot,
-          whenInteractive:startup.whenReady,
+          whenInteractive:fn=>startup.whenReady(()=>idleAtHome(fn,300)),
           onSeat(stable){
             for(const {node,restPosition,restRotation,savedPosition,savedRotation} of consoleFloats){
               if(stable){
@@ -3910,7 +4211,7 @@
         statusEl.textContent = '';
         startup.mark('rig');
         const entry = new URLSearchParams(location.search);
-        if (entry.get('resume') === '1' || ['01','02'].includes(entry.get('disc'))) {
+        if (entry.get('resume') === '1' || /^0[1-5]$/.test(entry.get('disc'))) {
           startup.whenReady(()=>{
             if (entry.get('resume') === '1') resumePaper?.read();
             else showcase.open(Number(entry.get('disc'))-1);
@@ -3919,6 +4220,7 @@
     }).catch(err=>{
       console.error('Failed to assemble portfolio rig:',err);
       if(statusEl)statusEl.textContent='RIG LOAD ERROR';
+      startup.failed();
     });
 
     // =========================================================================
@@ -4118,7 +4420,7 @@
       uTime:       { value: 0 },
       uMouse:      { value: new THREE.Vector2(0, 0) },
       uPixelSize:  { value: 2.5 * dpr },
-      uFogAmount:  { value: 0.55 },
+      uFogAmount:  { value: 0.0 },
       uTone:       { value: 0 }
     };
 
@@ -4307,7 +4609,7 @@
     const scannerCoordEl = document.getElementById('scanner-coord');
 
     const scanner = {
-      enabled: true,
+      enabled: !document.documentElement.classList.contains('clean-capture'),
       targetX: window.innerWidth * 0.5,
       targetY: window.innerHeight * 0.5,
       hoveredPart: null,
@@ -4490,7 +4792,7 @@
     }
 
     const caseWire=new THREE.LineBasicMaterial({color:0xb9f700,transparent:true,opacity:.69,depthWrite:false});
-    function buildXRayScannerRig() {
+    async function buildXRayScannerRig() {
       while (xraySyncPairs.length) {
         const pair = xraySyncPairs.pop();
         pair.proxies.forEach((p) => p.parent?.remove(p));
@@ -4509,7 +4811,10 @@
             partGroup.add(...proxies);xraySyncPairs.push({src,proxies});return proxies;
           };
           bindScan(slotHover.base);
-          for(const slot of slotHover.slots)slot.proxies=bindScan(slot.album);
+          for(const slot of slotHover.slots){
+            slot.proxies=bindScan(slot.album);
+            await yieldFrame();
+          }
           continue;
         }
 
@@ -4532,9 +4837,7 @@
             const pShell = new THREE.Mesh(o.geometry, xrayShellMat);
             pShell.matrixAutoUpdate = false;
             pShell.renderOrder = 1;
-            const pBack=new THREE.Mesh(o.geometry,xrayWireBackMat);
-            pBack.matrixAutoUpdate=false;pBack.renderOrder=2;
-            partGroup.add(pShell,pBack);proxies.push(pShell,pBack);
+            partGroup.add(pShell);proxies.push(pShell);
           }
 
           xraySyncPairs.push({ src: o, proxies });
@@ -4973,6 +5276,8 @@
       targetDragYaw = THREE.MathUtils.clamp(targetDragYaw,
         -orbitLimits.yaw - DEFAULT_YAW_RAD, orbitLimits.yaw - DEFAULT_YAW_RAD);
       camera.updateProjectionMatrix();
+      dpr = computeRenderDpr(w, h);
+      renderer.setPixelRatio(dpr);
       renderer.setSize(w, h);
       rtWidth = Math.floor(w * dpr);
       rtHeight = Math.floor(h * dpr);
@@ -5763,25 +6068,19 @@
         inkCells=new THREE.WebGLRenderTarget(w,h,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:false,stencilBuffer:false});
         inkUniforms.tCells.value=inkCells.texture;
       }else if(inkCells.width!==w||inkCells.height!==h)inkCells.setSize(w,h);
-      const bw=Math.max(2,Math.ceil(rtWidth/4)),bh=Math.max(2,Math.ceil(rtHeight/4));
-      const ww=Math.max(2,Math.ceil(bw/4)),wh=Math.max(2,Math.ceil(bh/4));
+      const bw=Math.max(2,Math.ceil(rtWidth/5)),bh=Math.max(2,Math.ceil(rtHeight/5));
       if(!inkBloomA){
         const opts={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false};
         inkBloomA=new THREE.WebGLRenderTarget(bw,bh,opts);
         inkBloomB=new THREE.WebGLRenderTarget(bw,bh,opts);
-        inkBloomWideA=new THREE.WebGLRenderTarget(ww,wh,opts);
-        inkBloomWideB=new THREE.WebGLRenderTarget(ww,wh,opts);
         inkBloomVUniforms.tSrc.value=inkBloomA.texture;
         inkUniforms.tBloom.value=inkBloomB.texture;
-        inkBloomWideHUniforms.tSrc.value=inkBloomB.texture;
-        inkBloomWideVUniforms.tSrc.value=inkBloomWideA.texture;
-        inkUniforms.tBloomWide.value=inkBloomWideB.texture;
+        inkUniforms.tBloomWide.value=inkBloomB.texture;
       }else if(inkBloomA.width!==bw||inkBloomA.height!==bh){
         inkBloomA.setSize(bw,bh);inkBloomB.setSize(bw,bh);
-        inkBloomWideA.setSize(ww,wh);inkBloomWideB.setSize(ww,wh);
       }
-      inkBloomSize.value.set(1/bw,1/bh);
-      inkBloomWideSize.value.set(1/ww,1/wh);
+      inkBloomSize.value.set(1.25/bw,1.25/bh);
+      inkBloomWideSize.value.set(1.25/bw,1.25/bh);
       inkUniforms.uSize.value.set(rtWidth,rtHeight);
       if(!inkGroups){
         inkGroups={shell:[],screen:[],transparent:[]};
@@ -5810,11 +6109,9 @@
         renderer.render(pcScene,camera);
         inkMask(inkGroups.transparent,false);inkMask(inkGroups.screen,false);
         renderer.setRenderTarget(inkCells);renderer.render(inkCellScene,postCamera);
-        if(glowStrength.value>.001){
+        if(glowStrength.value>.001 && !homeBuild){
           renderer.setRenderTarget(inkBloomA);renderer.render(inkBloomHScene,postCamera);
           renderer.setRenderTarget(inkBloomB);renderer.render(inkBloomVScene,postCamera);
-          renderer.setRenderTarget(inkBloomWideA);renderer.render(inkBloomWideHScene,postCamera);
-          renderer.setRenderTarget(inkBloomWideB);renderer.render(inkBloomWideVScene,postCamera);
         }
         renderer.setRenderTarget(old);
         renderer.render(inkScene,postCamera);
@@ -6268,9 +6565,6 @@
           scene.background=new THREE.Color(0x050606);
           masked=true;
           if(!teleCanvas.isConnected)document.body.appendChild(teleCanvas);
-          // Begin the gallery's idle queue while the original rig materials
-          // are still installed. The visible construction clock is independent.
-          showcase?.prewarm();
           for(const {object,variant} of materials)object.material=variant;
         },
         painted(now){
@@ -6361,6 +6655,9 @@
       // compile() would block on the first program's uniform lookup.
       const parallel=renderer.extensions.has('KHR_parallel_shader_compile');
       const linkJobs=[],uploadJobs=[];
+      // This sheet is invisible during the build. Prepare a separate draw
+      // sample now so the first fly-in never uploads the A4 image mid-drag.
+      const paperMeshes = resumePaper?.group.children.filter(node=>node.isMesh) || [];
       let linking=0;
       function link(group,lens,target,lighting){
         const previous=renderer.getRenderTarget();
@@ -6377,11 +6674,12 @@
           const batch=world==='hardware'?hardware:object===reliefMesh?terrain:effects;
           batch.add(new THREE.Mesh(object.geometry,base),new THREE.Mesh(object.geometry,variant));
         }
+        for(const paper of paperMeshes)hardware.add(new THREE.Mesh(paper.geometry,paper.material));
         // A few materials per task keeps the loading animation responsive
         // even when the shader cache is cold.
         while(hardware.children.length){
           const batch=new THREE.Group();
-          batch.add(...hardware.children.slice(0,12));
+          batch.add(...hardware.children.slice(0,8));
           linkJobs.push(()=>link(batch,warmCamera,display,pcScene));
         }
         const seen=new Set();
@@ -6392,7 +6690,7 @@
             new THREE.Mesh(wire.geometry,wire.material));
           if(wire.isMesh)effects.add(new THREE.Mesh(wire.geometry,build.wireDepth));
         }
-        for(const quad of [inkCellQuad,inkBloomHQuad,inkBloomVQuad,inkBloomWideHQuad,inkBloomWideVQuad,frontMistScene.children[0]])
+        for(const quad of [inkCellQuad,inkBloomHQuad,inkBloomVQuad])
           effects.add(new THREE.Mesh(quad.geometry,quad.material));
         terrain.add(new THREE.Points(snowPoints.geometry,snowPoints.material));
         effects.add(new THREE.Points(fgSnowPoints.geometry,fgSnowPoints.material));
@@ -6429,8 +6727,8 @@
           }
         });
       }
-      // Prioritize Act I/II wireframe + screen shaders first, and cap warmup at 1100ms
-      // so Safari Metal pipeline compilation never stalls the loader at 98% into fallback!
+      // Warm only the materials needed for construction, keeping uploads apart.
+      for(const paper of paperMeshes)queue(paper,paper.material,'hardware');
       for(const wire of build.wires)queue(wire,wire.material,'wire');
       const wireSurface=build.wires.find(object=>object.isMesh);
       if(wireSurface)queue(wireSurface,build.wireDepth,'wire');
@@ -6440,15 +6738,18 @@
       for(const {object,variant,world} of build.materials){
         if(world==='hardware')queue(object,variant,world,false);
       }
-      for(const quad of [inkCellQuad,inkBloomHQuad,inkBloomVQuad,inkBloomWideHQuad,inkBloomWideVQuad,frontMistScene.children[0]])
+      for(const quad of [inkCellQuad,inkBloomHQuad,inkBloomVQuad])
         queue(quad,quad.material,'screen');
       queue(snowPoints,snowPoints.material,'wire',true);
       queue(fgSnowPoints,fgSnowPoints.material,'wire');
-      for(const texture of [sceneTex,depthTex,...textures]){
-        if(texture.image){
+      for(const texture of new Set([sceneTex,depthTex,pcScene.environment,customScreenTex,...textures])){
+        if(texture?.image){
           texture.image.decode?.().catch(()=>{});
-          uploadJobs.push(()=>renderer.initTexture(texture));
+          uploadJobs.push(texture);
         }
+      }
+      function largeMap({image}) {
+        return image.width * image.height >= 512 * 512;
       }
       let index=0,frame=0,disposed=false;
       const warmStart=performance.now();
@@ -6462,13 +6763,24 @@
         if(startup.phase!=='loading'){dispose();return;}
         if(document.hidden){frame=requestAnimationFrame(step);return;}
         const now=performance.now();
-        if(now-warmStart>=1100){dispose();onReady();return;}
-        const until=now+7;
+        if(now-warmStart>=1400 && !linkJobs.length && !uploadJobs.length){dispose();onReady();return;}
+        const until=now+3.5;
         try{
-          for(let batch=0;batch<8;batch++){
-            if(linkJobs.length)linkJobs.shift()();
-            else if(uploadJobs.length)uploadJobs.shift()();
-            else if(!linking && index<jobs.length)jobs[index++]();
+          for(let batch=0;batch<3;batch++){
+            // Do not flood the graphics driver with shader programs and
+            // leave all the image uploads queued behind them. Give the
+            // loading animation a frame between batches.
+            if(linkJobs.length){
+              linkJobs.shift()();
+              if(performance.now()<until && uploadJobs.length)renderer.initTexture(uploadJobs.shift());
+              break;
+            } else if(uploadJobs.length){
+              // Small maps can share a frame, but avoid uploading two large maps together.
+              const large=largeMap(uploadJobs[0]);
+              if(large && batch>0)break;
+              renderer.initTexture(uploadJobs.shift());
+              if(large || !uploadJobs.length)break;
+            } else if(!linking && index<jobs.length)jobs[index++]();
             else break;
             if(performance.now()>=until)break;
           }
@@ -6493,7 +6805,6 @@
         resetInsertionDelta=true;
         return;
       }
-      crtFocus.warm(renderer);
       guardedBuild=createHomeBuild();
       stopWarmup=warmHomeBuild(guardedBuild,()=>startup.mark('scene'));
     }
@@ -6522,6 +6833,10 @@
     let lastSortSlot = -2;
     let lastValleyTime = -1;
     let lastValleyYaw = NaN;
+    let lastReliefRenderTime = -1;
+    let lastReliefYaw = NaN;
+    let lastReliefPitch = NaN;
+    let lastReliefStageMix = NaN;
     let lastResumeFrame = 0;
 
     let lastPaperPhase,lastReaderActive=false;
@@ -6683,10 +6998,21 @@
         snowUniforms.uSnowGain.value*=atmosphere;
       }
       try {
-        // Pass 1: Render 3D depth-projected valley + snow (+ rig if ditherComputer is ON) -> dither post pass
-        renderer.setRenderTarget(renderTarget);
-        renderer.clear();
-        renderer.render(scene, camera);
+        // Pass 1: Render 3D depth-projected valley + snow -> dither post pass.
+        // Smart cache: full 60fps whenever camera orbits, building, or transitioning;
+        // throttle background valley target to ~30fps when camera is settled (zero visual loss, ~50% less valley GPU cost!).
+        const camMoved = Math.abs(yaw - lastReliefYaw) > 0.00025 || Math.abs(pitch - lastReliefPitch) > 0.00025;
+        const stageChanged = Math.abs(ditherUniforms.uStageMix.value - lastReliefStageMix) > 0.0005;
+        const needValleyPass = camMoved || stageChanged || !!build || crtFocus.active || ditherComputer || (elapsed - lastReliefRenderTime >= 0.032);
+        if (needValleyPass) {
+          lastReliefRenderTime = elapsed;
+          lastReliefYaw = yaw;
+          lastReliefPitch = pitch;
+          lastReliefStageMix = ditherUniforms.uStageMix.value;
+          renderer.setRenderTarget(renderTarget);
+          renderer.clear();
+          renderer.render(scene, camera);
+        }
 
         renderer.setRenderTarget(null);
         renderer.clear();
@@ -6788,6 +7114,7 @@
     }
 
     animate();
+    }
   </script>
 </body>
 </html>

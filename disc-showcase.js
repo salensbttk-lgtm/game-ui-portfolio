@@ -19,6 +19,43 @@ function mixPose(to, from, end, amount) {
 
 // Geometry is shared with the actual hardware. Only hard edges are cached separately.
 // The moving paper contributes its live vertex buffer and uses a UV grid on its folded surface.
+const preparedEdges = new WeakMap();
+function outlineFor(source) {
+  const lines = preparedEdges.get(source);
+  if (!lines) return new T.EdgesGeometry(source,28);
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position',new T.BufferAttribute(lines,3));
+  return geometry;
+}
+
+// Do not transfer the live rig buffers. Small pieces and unsupported worker
+// environments keep the synchronous path, including a direct early click.
+function queueOutlines(rig,paper) {
+  const unique = new Set();
+  rig.traverseVisible(o=>{
+    const p = o.geometry?.attributes.position;
+    if (o.isMesh && o !== paper?.mesh && p?.count >= 350 && p.itemSize === 3 &&
+        !p.isInterleavedBufferAttribute && !p.normalized) unique.add(o.geometry);
+  });
+  const pending = [...unique];
+  if (!pending.length || !window.Worker) return;
+  let worker, timer;
+  const close = () => { clearTimeout(timer); worker?.terminate(); };
+  try {
+    worker = new Worker(new URL('./disc-tray/outline-worker.min.js?v=20261222-r11',import.meta.url),{type:'module'});
+    timer = setTimeout(close,8000);
+    worker.onerror = close;
+    let remaining = pending.length;
+    worker.onmessage = ({data:{id,lines}}) => {
+      preparedEdges.set(pending[id],lines);
+      if (!--remaining) close();
+    };
+    pending.forEach(({attributes,index},id)=>{
+      worker.postMessage({id,positions:attributes.position.array,indices:index?.array});
+    });
+  } catch { close(); }
+}
+
 function buildScan(rig, albums, paper) {
   const scene = new T.Scene(), pairs = [], cache = new Map();
   const uniforms={solidLimit:{value:0},wireLimit:{value:0}};
@@ -87,7 +124,7 @@ function buildScan(rig, albums, paper) {
   visit(rig);
   function attachEdge(item){
     const o = item.src;
-    if(!cache.has(o.geometry)) cache.set(o.geometry,new T.EdgesGeometry(o.geometry,28));
+    if(!cache.has(o.geometry)) cache.set(o.geometry,outlineFor(o.geometry));
     const rim = new T.LineSegments(cache.get(o.geometry),line);
     rim.matrixAutoUpdate=false; rim.renderOrder=1; scene.add(rim);
     item.rim = rim;
@@ -281,7 +318,7 @@ function createRadialDissolve(cards,batches,lens) {
   const pending=[...edges.keys()];
   function makeEdges(source) {
     const entry=edges.get(source);
-    const outline=new T.EdgesGeometry(source,28);
+    const outline=outlineFor(source);
     const geometry=new T.InstancedBufferGeometry();
     geometry.setAttribute('position',outline.getAttribute('position'));
     geometry.instanceCount=entry.count;
@@ -737,6 +774,7 @@ export const DISC_COPY=[
 ];
 
 export function createDiscShowcase({renderer,camera,organizer,rig,paper,environment,xrayShell,xrayBack,pulseRange,onPulse,beamUV,beamWidth,stage,canvas,hud,slot,onSeat,onMode,onRestore,onInsertStart=()=>{},onProject,whenInteractive=task=>task()}) {
+  queueOutlines(rig,paper);
   const {albums,slots,body}=organizer, scene=new T.Scene();
   const lens=new T.PerspectiveCamera(DISC_GALLERY_FOV,1,camera.near,camera.far);
   scene.environment=environment;

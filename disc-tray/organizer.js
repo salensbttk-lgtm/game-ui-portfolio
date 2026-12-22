@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from './RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { styleAlbumCase } from './album.js';
+import { styleAlbumCase } from './album.js?v=20261222-r11';
 
 // Ownership is determined by reachability. Some desk/tower GLB primitives share resources with retained models.
 export function gpuResources(root) {
@@ -16,16 +16,17 @@ export function gpuResources(root) {
   return refs;
 }
 
-export function buildOrganizer(root,resources,finishBody,bindRipple){
+export async function buildOrganizer(root,resources,finishBody,bindRipple,yieldFrame){
   const albums=[],sizes=[],body=new THREE.Group(),pivot=new THREE.Group(),v=new THREE.Vector3();
   const DISC_COUNT=5;
   // Remove unused 6th album meshes from the GLB root so they do not float in the scene.
   for(const extra of root.children.filter(o=>o.name.startsWith('光碟盒_06_')))extra.removeFromParent();
   // Isolate the real album assemblies before the GLB material cleanup runs.
   for(let i=0;i<DISC_COUNT;i++){
+    if (i && yieldFrame) await yieldFrame();
     const prefix='光碟盒_'+String(i+1).padStart(2,'0')+'_';
     const parts=root.children.filter(o=>o.name.startsWith(prefix)),shell=parts.find(o=>o.name.endsWith('外壳'));
-    if(!shell||!parts.some(o=>o.name.endsWith('光盘'))||!parts.some(o=>o.name.endsWith('内部卡槽')))throw Error('Incomplete gallery album '+prefix);
+    if(!shell||!parts.some(o=>o.name.endsWith('光盘')))throw Error('Incomplete gallery album '+prefix);
     const local=new THREE.Group();local.name=prefix+'完整套组';
     local.position.copy(shell.position);local.quaternion.copy(shell.quaternion);local.scale.copy(shell.scale);
     root.add(local);root.updateMatrixWorld(true);
@@ -191,10 +192,11 @@ export function buildOrganizer(root,resources,finishBody,bindRipple){
 }
 
 // Cache scan geometry in each independently moving source node’s own coordinates.
-const scans=new WeakMap();
+// Shell geometry is shared by all five sleeves. Cache the untransformed outline.
+const scans=new WeakMap(), edges=new WeakMap();
 export function organizerScan(node,gridMaterial,lineMaterial){
   if(!scans.has(node)){
-    const solid=[],lines=[],edges=new Map(),inverse=node.matrixWorld.clone().invert();
+    const solid=[],lines=[],inverse=node.matrixWorld.clone().invert();
     node.traverseVisible(o=>{
       if(!o.isMesh)return;
       const layer=o.userData.caseLayer;if(layer>0)return;
@@ -211,7 +213,7 @@ export function organizerScan(node,gridMaterial,lineMaterial){
       }
     });
     scans.set(node,[mergeGeometries(solid),lines.length?mergeGeometries(lines):null]);
-    for(const g of [...solid,...lines,...edges.values()])g.dispose();
+    for(const g of [...solid,...lines])g.dispose();
   }
   const [grid,outline]=scans.get(node);
   const surface=new THREE.Mesh(grid,gridMaterial);

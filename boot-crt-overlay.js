@@ -2,6 +2,7 @@
 // The loader and the monitor menu share one static surface. The shader,
 // aperture, CSS-pixel lighting and resolution budget match the detail pages.
 (() => {
+  if (window.__MOBILE_LITE__) return;
   const CRT_DEFAULTS = Object.freeze({
     layoutWidth: 1000, layoutHeight: 1000,
     curvature: 0.07, curveFactor: 0.1, barrelFit: 1 / (1 + 2 * 0.1 * 0.07),

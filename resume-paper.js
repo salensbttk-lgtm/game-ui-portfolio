@@ -103,9 +103,18 @@ function createPaperShadow(indices) {
   mesh.userData.resumePaper = true;
   mesh.raycast = () => {};
   const light = V(), target = V(), inverse = new T.Matrix4();
-  function sync(pos, group, key, opacity) {
+  let lastSyncMs = -Infinity;
+  function sync(pos, group, key, opacity, isIdle = false) {
     mesh.visible = opacity > .001;
     if (!mesh.visible) return;
+    // When paper is gently idling on CRT, 15fps shadow distance-field updates look identical while saving ~75% CPU
+    if (isIdle) {
+      const nowMs = performance.now();
+      if (nowMs - lastSyncMs < 66) return;
+      lastSyncMs = nowMs;
+    } else {
+      lastSyncMs = performance.now();
+    }
     group.updateWorldMatrix(true, false);
     inverse.copy(group.matrixWorld).invert();
     key.getWorldPosition(light).applyMatrix4(inverse);
@@ -501,7 +510,7 @@ export function createResumePaper({desktop,renderer,camera,keyLight,button,reade
       for (let i=0;i<pos.count;i++) pos.setZ(i,pos.getZ(i)+shift);
     }
     pos.needsUpdate=true;norm.needsUpdate=true;
-    shadow.sync(pos, group, keyLight, opacity);
+    shadow.sync(pos, group, keyLight, opacity, phase==='stuck' && (wind-hintStart)>=hintDuration);
   }
   const clip=new T.Vector4();
   function beyondViewport(){
@@ -577,7 +586,17 @@ export function createResumePaper({desktop,renderer,camera,keyLight,button,reade
   const textureReady=texturePromise.then(tex=>{
     if(!tex)throw Error('resume-a4.jpg missing');
     tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-    const image=tex.image;
+    const original=tex.userData.printBlob;
+    const image=original ? new Image() : tex.image;
+    if(original){
+      const url=URL.createObjectURL(original);
+      image.onload=image.onerror=()=>{
+        URL.revokeObjectURL(url);
+        image.onload=image.onerror=null;
+      };
+      image.src=url;
+      delete tex.userData.printBlob;
+    }
     image.alt='A4 简历';image.draggable=false;page.prepend(image);
     mesh.material.dispose();mesh.material=material(tex,hintGlint);
     ready=true;

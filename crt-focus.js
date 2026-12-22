@@ -79,6 +79,9 @@ export function createCrtFocus({ camera, display, homeView, onMode }) {
   const texture = new T.CanvasTexture(display.canvas);
   texture.colorSpace = T.SRGBColorSpace;
   texture.flipY = false;
+  const tuningTexture = new T.CanvasTexture(display.previews.tuning);
+  tuningTexture.colorSpace = T.SRGBColorSpace;
+  tuningTexture.flipY = false;
 
   const uGlassFrame = {value:new T.Vector4()};
   const uAlign = {value:0}, uOpacity = {value:0};
@@ -160,7 +163,15 @@ export function createCrtFocus({ camera, display, homeView, onMode }) {
   function updateTexture() {
     if (revision === display.revision) return;
     revision = display.revision;
-    texture.needsUpdate = true;
+    const signal = display.previews.changing ? tuningTexture : texture;
+    signal.needsUpdate = true;
+    transitionMaterial.uniforms.uContent.value = signal;
+    if (plane) {
+      for (const material of [].concat(plane.material)) {
+        if (material.emissiveMap === texture || material.emissiveMap === tuningTexture)
+          material.emissiveMap = signal;
+      }
+    }
   }
 
   function open() {

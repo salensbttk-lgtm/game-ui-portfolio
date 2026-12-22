@@ -1,6 +1,7 @@
 /* ==========================================================================
-   MONOLITH // Mobile 2.5D Pseudo-3D Parallax Home + Swipe Disc Gallery
-   Zero .glb models / Zero heavy WebGL — 1-second load, 60fps gyro & touch.
+   MONOLITH // Mobile Static Horizontal Stage + Bayer Transitions + Gallery
+   Zero 3D tilt/gyro / Zero WebGL — crisp 2:1 static horizontal image with
+   native horizontal pan, exact red-box hardware pins, and restored transitions.
    Activates ONLY when <html class="mobile-lite"> is set in <head>.
    ========================================================================== */
 
@@ -16,13 +17,34 @@ html.mobile-lite body {
   user-select: none;
 }
 
-html.mobile-lite #startup-loader,
+/* Keep #startup-loader ACTIVE on mobile-lite so startup intro + Bayer dissolve play! */
 html.mobile-lite #stage,
 html.mobile-lite #crt-interface,
 html.mobile-lite #crt-bezel,
 html.mobile-lite #model-ink-controls,
 html.mobile-lite #monolith-cursor {
   display: none !important;
+}
+
+/* Portrait readability boost for #startup-loader on narrow phones */
+@media (max-width: 540px) and (orientation: portrait) {
+  html.mobile-lite #startup-loader {
+    --sl-u: min(1.5vw, 1.35vh);
+  }
+  html.mobile-lite #startup-loader .sl-center-block {
+    width: min(88vw, 390px);
+  }
+  html.mobile-lite #startup-loader .sl-disc-row {
+    font-size: 11px;
+  }
+  html.mobile-lite #startup-loader .sl-edge-bottom {
+    left: 16px;
+    right: 16px;
+    bottom: max(18px, env(safe-area-inset-bottom));
+  }
+  html.mobile-lite #startup-loader .sl-edge-bottom-label {
+    font-size: 9px;
+  }
 }
 
 #mobile-archive {
@@ -47,6 +69,22 @@ html.mobile-lite #mobile-archive {
   font-family: 'Source Han UI', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Mobile 2D Canvas 8x8 Bayer Acid-Green Transition Curtain */
+#ma-bayer-curtain {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 220;
+  pointer-events: none;
+  image-rendering: pixelated;
+  display: none;
+}
+#ma-bayer-curtain.is-active {
+  display: block;
+  pointer-events: auto;
 }
 
 /* ==========================================================================
@@ -105,155 +143,127 @@ html.mobile-lite #mobile-archive {
 }
 
 /* ==========================================================================
-   HOME: 2.5D MULTI-LAYER PARALLAX VIEWPORT (CHOICE A — IMMERSIVE CLOSE-UP)
+   HOME: STATIC HORIZONTAL SCROLLABLE 2:1 STAGE (Zero 3D Tilt / Zero Gyro)
    ========================================================================== */
-.ma-viewport {
+.ma-scroll-stage {
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  perspective: 950px;
-  touch-action: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  background: #07080a;
+  touch-action: pan-x;
+}
+.ma-scroll-stage::-webkit-scrollbar {
+  display: none;
 }
 
-/* Layer 0: Authentic Bayer-Dithered Snow Mountain Sky (Zero dark mask) */
-.ma-bg-sky {
-  position: absolute;
-  inset: -14%;
-  background: url('./mobile-thumbs/gallery-bg.jpg?v=20261222-bg1') center 48% / cover no-repeat;
-  will-change: transform;
-  pointer-events: none;
-}
-
-/* Layer 1: Hero 2.5D Hardware Stage (CRT + New Resume + 5-Disc Rack + PS3) */
-.ma-rig-anchor {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
-
-.ma-rig {
-  position: relative;
-  /* Portrait & landscape adaptive framing: all 3 hotspots stay 100% inside viewport even on 360x640 */
-  width: min(142vw, 126dvh, 720px);
-  aspect-ratio: 747 / 473;
-  transform-style: preserve-3d;
-  will-change: transform;
-  pointer-events: auto;
-  margin-top: clamp(0px, 2vh, 18px);
-}
-
-.ma-rig-pic {
-  width: 100%;
+.ma-scroll-track {
+  display: flex;
+  align-items: center;
+  min-width: 100%;
+  width: max-content;
   height: 100%;
-  display: block;
 }
 
-.ma-rig-img {
+/* Exact 2:1 static scene canvas:
+   - Portrait (390x844): 1688x844 (full viewport height, smoothly scrollable left/right, centered on CRT by default)
+   - Landscape (844x390): 844x422 (full-bleed edge-to-edge, zero black side bars, vertically centered) */
+.ma-scene-canvas {
+  position: relative;
+  flex: none;
+  width: max(100vw, 200dvh);
+  height: max(100dvh, 50vw);
+  background: #07080a;
+}
+
+.ma-scene-img {
   width: 100%;
   height: 100%;
   display: block;
   object-fit: cover;
   pointer-events: none;
   -webkit-user-drag: none;
-  /* Soft radial mask blends the 3D hardware stage seamlessly into the night snow sky */
-  -webkit-mask-image: radial-gradient(ellipse 52% 49% at 48% 52%, #000 66%, transparent 98%);
-  mask-image: radial-gradient(ellipse 52% 49% at 48% 52%, #000 66%, transparent 98%);
-  filter: contrast(1.04) brightness(1.02);
 }
 
-/* Synchronized Interactive Hotspots locked 1:1 onto the 2.5D hardware image */
+/* Unified Interactive Hotspots & Pins locked 1:1 to exact user red-box positions
+   in BOTH portrait and landscape because .ma-scene-canvas is ALWAYS exact 2:1! */
 .ma-hotspot {
   position: absolute;
   appearance: none;
   border: 0;
   background: transparent;
   padding: 0;
-  touch-action: manipulation;
+  touch-action: pan-x manipulation;
   z-index: 3;
+  cursor: pointer;
 }
 
-.ma-hotspot[data-target="discs"]  { left: 7%;  top: 48%; width: 28%; height: 40%; }
-.ma-hotspot[data-target="resume"] { left: 39%; top: 8%;  width: 15%; height: 38%; }
-.ma-hotspot[data-target="crt"]    { left: 52%; top: 12%; width: 17%; height: 38%; }
+/* Hardware hit zones */
+.ma-hotspot[data-target="discs"]  { left: 23.5%; top: 50.0%; width: 16.0%; height: 26.0%; }
+.ma-hotspot[data-target="resume"] { left: 38.2%; top: 16.0%; width: 13.5%; height: 31.0%; }
+.ma-hotspot[data-target="crt"]    { left: 51.5%; top: 19.0%; width: 16.5%; height: 35.0%; }
 
 .ma-pin {
   position: absolute;
-  left: 50%;
-  top: 50%;
   transform: translate(-50%, -50%);
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 4px 8px 4px 6px;
-  border: 1px solid rgba(192, 255, 4, 0.72);
-  background: rgba(7, 9, 8, 0.82);
+  border: 1px solid rgba(192, 255, 4, 0.78);
+  background: rgba(7, 9, 8, 0.84);
   color: var(--m-acid);
-  font: 700 10px/1 'Source Han UI', sans-serif;
+  font: 700 10.5px/1 'Source Han UI', sans-serif;
   letter-spacing: 0.06em;
   white-space: nowrap;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 10px rgba(192, 255, 4, 0.18);
-  pointer-events: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.62), 0 0 10px rgba(192, 255, 4, 0.2);
+  pointer-events: auto;
+  transition: transform 140ms ease, background 140ms ease, color 140ms ease;
 }
 
-.ma-hotspot[data-target="discs"] .ma-pin  { left: 48%; top: 26%; }
-.ma-hotspot[data-target="resume"] .ma-pin { left: 45%; top: 68%; }
-.ma-hotspot[data-target="crt"] .ma-pin    { left: 44%; top: 56%; }
+/* Exact user red-box centers on stage-hero-wide.jpg:
+   - discs:  (29.8%, 66.2%) -> lower-front grey housing wall of disc organizer
+   - resume: (40.5%, 30.5%) -> STAY CURIOUS sticker on upper-left CRT dark side casing
+   - crt:    (64.5%, 47.5%) -> bottom-right outer edge of CRT bezel / snow peak notch */
+.ma-hotspot[data-target="discs"] .ma-pin  { left: 39.4%; top: 62.3%; }
+.ma-hotspot[data-target="resume"] .ma-pin { left: 17.0%; top: 46.8%; }
+.ma-hotspot[data-target="crt"] .ma-pin    { left: 78.8%; top: 81.4%; }
 
 .ma-pin-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--m-acid);
-  box-shadow: 0 0 8px var(--m-acid);
-  animation: ma-pulse 2.2s ease-in-out infinite;
+  box-shadow: 0 0 7px var(--m-acid);
+  animation: ma-pulse 2.4s ease-in-out infinite;
 }
 
 @keyframes ma-pulse {
   0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.45); opacity: 0.55; }
+  50% { transform: scale(1.4); opacity: 0.55; }
 }
 
 .ma-hotspot:active .ma-pin {
   background: var(--m-acid);
   color: #07080a;
+  transform: translate(-50%, -50%) scale(0.95);
 }
 
-/* Layer 2: Foreground Floating Parallax Dust Particles */
-.ma-fg-dust {
-  position: absolute;
-  inset: -12%;
-  pointer-events: none;
-  z-index: 4;
-  will-change: transform;
-}
-
-.ma-mote {
-  position: absolute;
-  width: 2px;
-  height: 2px;
-  background: rgba(244, 247, 248, 0.55);
-  box-shadow: 0 0 5px rgba(244, 247, 248, 0.4);
-}
-
-.ma-mote.acid {
-  background: rgba(192, 255, 4, 0.65);
-  box-shadow: 0 0 6px rgba(192, 255, 4, 0.5);
-}
-
-/* Subtle CRT scanline sheen (NO dark radial vignette mask) */
+/* Subtle CRT scanline sheen */
 .ma-atmosphere {
-  position: absolute;
+  position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 5;
-  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.08) 0 1px, transparent 1px 3px);
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 3px);
 }
 
-/* Minimal Technical Side Rulers (echoing desktop #hud-layer) */
+/* Minimal Technical Side Rulers */
 .ma-ruler {
-  position: absolute;
+  position: fixed;
   top: 22%;
   bottom: 22%;
   width: 8px;
@@ -270,7 +280,7 @@ html.mobile-lite #mobile-archive {
 .ma-ruler.right { right: max(8px, env(safe-area-inset-right)); }
 
 /* ==========================================================================
-   HOME HUD: TOP TITLE + GYRO TOGGLE + BOTTOM COMPACT BAR
+   HOME HUD: TOP TITLE + BOTTOM COMPACT BAR
    ========================================================================== */
 .ma-hud-top {
   position: fixed;
@@ -315,37 +325,6 @@ html.mobile-lite #mobile-archive {
   display: none;
 }
 
-.ma-gyro-btn {
-  pointer-events: auto;
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 10px;
-  border: 1px solid rgba(244, 247, 248, 0.28);
-  background: rgba(7, 8, 10, 0.68);
-  backdrop-filter: blur(8px);
-  color: #f4f7f8;
-  font: 700 11px/1 'Source Han UI', sans-serif;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  touch-action: manipulation;
-  transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
-}
-
-.ma-gyro-btn.is-active {
-  border-color: var(--m-acid);
-  color: var(--m-acid);
-  background: rgba(192, 255, 4, 0.1);
-}
-
-.ma-gyro-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 .ma-hud-bottom {
   position: fixed;
   left: max(16px, env(safe-area-inset-left));
@@ -362,8 +341,8 @@ html.mobile-lite #mobile-archive {
 .ma-hint-line {
   font: 700 11px/1.2 'Source Han UI', sans-serif;
   letter-spacing: 0.06em;
-  color: rgba(244, 247, 248, 0.72);
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+  color: rgba(244, 247, 248, 0.78);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.92);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -382,9 +361,8 @@ html.mobile-lite #mobile-archive {
   appearance: none;
   min-height: 44px;
   padding: 8px 10px;
-  border: 1px solid rgba(244, 247, 248, 0.22);
-  background: rgba(10, 12, 11, 0.78);
-  backdrop-filter: blur(10px);
+  border: 1px solid rgba(244, 247, 248, 0.24);
+  background: rgba(10, 12, 11, 0.82);
   color: #f4f7f8;
   font: 700 12px/1 'Source Han UI', sans-serif;
   letter-spacing: 0.04em;
@@ -410,7 +388,7 @@ html.mobile-lite #mobile-archive {
 }
 
 /* ==========================================================================
-   OVERLAY 1: MOBILE DISC SHOWCASE GALLERY (Replicating #disc-gallery + Touch Swipe)
+   OVERLAYS WITH SMOOTH GPU-COMPOSITED ENTRANCE/EXIT TRANSITIONS
    ========================================================================== */
 .ma-overlay {
   position: fixed;
@@ -422,7 +400,7 @@ html.mobile-lite #mobile-archive {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 220ms ease, visibility 220ms ease;
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), visibility 260ms ease;
 }
 
 .ma-overlay.is-open {
@@ -431,8 +409,16 @@ html.mobile-lite #mobile-archive {
   pointer-events: auto;
 }
 
+/* Overlay 1: Disc Gallery zoom-in reveal */
 #ma-disc-gallery {
   background: #07080a url('./mobile-thumbs/gallery-bg.jpg?v=20261222-bg1') center / cover no-repeat;
+}
+#ma-disc-gallery .ma-gallery-layout {
+  transform: scale(1.035);
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+#ma-disc-gallery.is-open .ma-gallery-layout {
+  transform: scale(1);
 }
 
 .ma-gallery-layout {
@@ -533,7 +519,6 @@ html.mobile-lite #mobile-archive {
   -webkit-user-drag: none;
 }
 
-/* Specular light sheen across the disc face */
 .ma-disc-plate::after {
   content: '';
   position: absolute;
@@ -556,7 +541,7 @@ html.mobile-lite #mobile-archive {
     0 0 28px rgba(192, 255, 4, 0.16);
 }
 
-/* Left & Right Pixel Chevron Buttons (matching desktop #disc-gallery) */
+/* Left & Right Pixel Chevron Buttons */
 .ma-nav-arrow {
   position: absolute;
   top: 50%;
@@ -669,7 +654,7 @@ html.mobile-lite #mobile-archive {
 }
 
 /* ==========================================================================
-   OVERLAY 2: MOBILE CRT FULLSCREEN MENU (Authentic Acid-Green Phosphor Terminal)
+   OVERLAY 2: MOBILE CRT FULLSCREEN MENU (CRT Power-On Expand Transition)
    ========================================================================== */
 #ma-crt-overlay {
   background:
@@ -696,6 +681,11 @@ html.mobile-lite #mobile-archive {
   justify-content: center;
   padding: max(68px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
   gap: clamp(14px, 3vh, 24px);
+  transform: scaleY(0.86) scaleX(0.97);
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+#ma-crt-overlay.is-open .ma-crt-inner {
+  transform: scaleY(1) scaleX(1);
 }
 
 .ma-crt-mast {
@@ -767,7 +757,7 @@ html.mobile-lite #mobile-archive {
 }
 
 /* ==========================================================================
-   OVERLAY 3: MOBILE FULLSCREEN RESUME READER (Unified CLOSE Button)
+   OVERLAY 3: MOBILE FULLSCREEN RESUME READER (Slide-Up Paper Transition)
    ========================================================================== */
 #ma-resume-modal {
   background: rgba(5, 7, 6, 0.96);
@@ -783,6 +773,11 @@ html.mobile-lite #mobile-archive {
   display: flex;
   justify-content: center;
   align-items: flex-start;
+  transform: translateY(24px);
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+#ma-resume-modal.is-open .ma-resume-scroll {
+  transform: translateY(0);
 }
 
 .ma-resume-scroll img {
@@ -810,34 +805,10 @@ html.mobile-lite #mobile-archive {
     right: max(22px, env(safe-area-inset-right));
   }
 
-  /* ========================================================================
-     HOMEPAGE IN PHONE LANDSCAPE: FULL-BLEED 2.5D SCENE (NO BLACK SIDE MASKS)
-     + 1:1 DESKTOP #archive-hud EDITORIAL LAYOUT
-     ======================================================================== */
-  .ma-bg-sky { display: none; }
   .ma-atmosphere {
-    /* Subtle scanline texture ONLY — ZERO dark radial masks on left/right! */
-    background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 3px);
-  }
-  .ma-rig {
-    /* Overscan 2:1 full-bleed cover so snow mountains span 100% edge-to-edge with zero black margins */
-    width: max(112vw, 224dvh);
-    aspect-ratio: 2 / 1;
-    margin-top: 0;
-  }
-  .ma-rig-img {
-    -webkit-mask-image: none;
-    mask-image: none;
-    filter: contrast(1.03) brightness(1.02);
+    background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 3px);
   }
 
-  /* Exact hardware hotspot & pin positions on stage-wide.jpg (matched to user's red-box layout) */
-  .ma-hotspot[data-target="discs"]  { left: 23%;   top: 47%; width: 16%; height: 29%; }
-  .ma-hotspot[data-target="resume"] { left: 38.5%; top: 18%; width: 12%; height: 30%; }
-  .ma-hotspot[data-target="crt"]    { left: 49.5%; top: 20%; width: 18%; height: 34%; }
-  .ma-hotspot[data-target="discs"] .ma-pin  { left: 39%; top: 63%; }
-  .ma-hotspot[data-target="resume"] .ma-pin { left: 24%; top: 42%; }
-  .ma-hotspot[data-target="crt"] .ma-pin    { left: 77%; top: 85%; }
   .ma-pin {
     padding: 3px 6px 3px 5px;
     font-size: 9px;
@@ -875,11 +846,6 @@ html.mobile-lite #mobile-archive {
     margin-top: 3px;
     color: var(--m-acid);
     text-shadow: 0 0 8px rgba(192, 255, 4, 0.55);
-  }
-  .ma-gyro-btn {
-    padding: 4px 8px;
-    font-size: 9.5px;
-    gap: 5px;
   }
 
   /* Left Vertical Disc Index (Desktop .disc-index) */
@@ -942,7 +908,7 @@ html.mobile-lite #mobile-archive {
     box-shadow: 0 0 6px var(--m-acid);
   }
 
-  /* Bottom-Left Exploration Guide + Progress Bars (Desktop .archive-guide) */
+  /* Bottom-Left Exploration Guide + Progress Bars */
   .ma-desktop-guide {
     display: block;
     position: fixed;
@@ -975,7 +941,7 @@ html.mobile-lite #mobile-archive {
     box-shadow: 0 0 6px rgba(192, 255, 4, 0.55);
   }
 
-  /* Bottom-Right Snow Valley Wireframe Widget (Desktop .valley-widget) */
+  /* Bottom-Right Snow Valley Wireframe Widget */
   .ma-valley-widget {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
@@ -1015,7 +981,7 @@ html.mobile-lite #mobile-archive {
     display: block;
   }
 
-  /* Disc Showcase Gallery in phone landscape: 1:1 Desktop Editorial Layout (NO ugly bottom bar!) */
+  /* Disc Showcase Gallery in phone landscape */
   .ma-gallery-layout {
     max-width: none;
     padding:

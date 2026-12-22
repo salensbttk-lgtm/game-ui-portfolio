@@ -1,6 +1,18 @@
 (() => {
   if (!window.__MOBILE_LITE__) return;
 
+  const HANDOFF_KEY = 'piggy-dither-handoff';
+  const BAYER8 = [
+     0,32, 8,40, 2,34,10,42,
+    48,16,56,24,50,18,58,26,
+    12,44, 4,36,14,46, 6,38,
+    60,28,52,20,62,30,54,22,
+     3,35,11,43, 1,33, 9,41,
+    51,19,59,27,49,17,57,25,
+    15,47, 7,39,13,45, 5,37,
+    63,31,55,23,61,29,53,21,
+  ];
+
   const DISCS = [
     {
       num: '01',
@@ -75,19 +87,7 @@
     </button>
   `;
 
-  function buildDustHtml() {
-    const coords = [
-      [12, 18, 0], [82, 15, 1], [24, 34, 0], [74, 29, 0], [9, 62, 1],
-      [88, 54, 0], [31, 78, 0], [67, 74, 1], [48, 22, 0], [18, 86, 0],
-      [85, 81, 0], [56, 88, 1], [41, 44, 0], [92, 36, 0], [6, 42, 0],
-    ];
-    return coords
-      .map(([x, y, isAcid]) => `<span class="ma-mote${isAcid ? ' acid' : ''}" style="left:${x}%;top:${y}%"></span>`)
-      .join('');
-  }
-
   function buildValleySvg() {
-    // Lightweight vector wireframe echoing desktop #valley-plot (zero WebGL cost)
     const lines = [];
     for (let i = 0; i < 7; i++) {
       const y = 8 + i * 10.5;
@@ -104,22 +104,113 @@
     return `<svg class="ma-valley-svg" viewBox="0 0 180 86" preserveAspectRatio="none" aria-hidden="true">${lines.join('')}</svg>`;
   }
 
+  // Lightweight 2D Canvas 8x8 Bayer #C0FF04 Transition (Zero WebGL, ~0.2ms/frame)
+  function createBayerCurtain() {
+    let canvas = document.getElementById('ma-bayer-curtain');
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      canvas.id = 'ma-bayer-curtain';
+      document.body.appendChild(canvas);
+    }
+    const ctx = canvas.getContext('2d', { alpha: true });
+    let raf = 0;
+
+    function run(mode, durationMs, onDone) {
+      if (!ctx || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        canvas.classList.remove('is-active');
+        onDone?.();
+        return;
+      }
+      cancelAnimationFrame(raf);
+      const aspect = Math.max(0.35, Math.min(3, window.innerWidth / Math.max(1, window.innerHeight)));
+      const h = aspect < 1 ? 168 : 108;
+      const w = Math.max(64, Math.round(h * aspect));
+      canvas.width = w;
+      canvas.height = h;
+      const img = ctx.createImageData(w, h);
+      const data = img.data;
+      canvas.classList.add('is-active');
+
+      const t0 = performance.now();
+      const spread = 0.44;
+      const draw = (now) => {
+        const raw = Math.min(1, (now - t0) / durationMs);
+        const p = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
+        const cover = mode === 'cover' ? p : 1 - p;
+        for (let y = 0; y < h; y++) {
+          const by = (y & 7) << 3;
+          const ny = y / h;
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) << 2;
+            const wave = 0.5 + 0.3 * Math.sin(x * 0.06 + ny * 2.8) + 0.2 * Math.cos(y * 0.05 - (x / w) * 3.4);
+            const level = cover * (1 + spread) - (1 - wave) * spread;
+            const thr = (BAYER8[by | (x & 7)] + 0.5) / 64;
+            if (level >= thr) {
+              data[idx] = 192;
+              data[idx + 1] = 255;
+              data[idx + 2] = 4;
+              data[idx + 3] = 255;
+            } else {
+              data[idx + 3] = 0;
+            }
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        if (raw < 1) {
+          raf = requestAnimationFrame(draw);
+        } else {
+          if (mode === 'reveal') {
+            canvas.classList.remove('is-active');
+            ctx.clearRect(0, 0, w, h);
+          }
+          onDone?.();
+        }
+      };
+      if (mode === 'reveal') draw(t0);
+      else raf = requestAnimationFrame(draw);
+    }
+
+    return { run };
+  }
+
   function render() {
     if (document.getElementById('mobile-archive')) return;
-    document.body.classList.remove('startup-loading', 'startup-building', 'startup-fallback');
+
+    const bayerCurtain = createBayerCurtain();
+    let navigating = false;
+    function navigateWithBayer(href) {
+      if (navigating || !href || href === '#') return;
+      navigating = true;
+      try {
+        const archive = {overlay:activeOverlay?.id, disc:currentDisc};
+        history.replaceState({...history.state,archive},'');
+      } catch {}
+      const parsed = new URL(href, location.href);
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        window.location.assign(parsed.href);
+        return;
+      }
+      try {
+        sessionStorage.setItem(HANDOFF_KEY, JSON.stringify({
+          mode: 'wipe',
+          url: parsed.pathname + parsed.search + parsed.hash,
+          time: Date.now(),
+          label: '',
+        }));
+      } catch {}
+      bayerCurtain.run('cover', 290, () => {
+        window.location.assign(parsed.href);
+      });
+    }
 
     const root = document.createElement('div');
     root.id = 'mobile-archive';
     root.innerHTML = `
-      <!-- 2.5D Pseudo-3D Parallax Stage -->
-      <div class="ma-viewport" id="ma-viewport">
-        <div class="ma-bg-sky" id="ma-bg-sky"></div>
-        <div class="ma-rig-anchor">
-          <div class="ma-rig" id="ma-rig">
-            <picture class="ma-rig-pic">
-              <source media="(orientation: landscape)" srcset="./mobile-thumbs/stage-wide.jpg?v=20261222-w1">
-              <img class="ma-rig-img" src="./mobile-thumbs/stage-clean.jpg?v=20261222-m4" alt="复古 3D 硬件作品集场景" decoding="async">
-            </picture>
+      <!-- Static 2:1 Horizontal Scrollable Hardware Stage (Zero 3D Tilt / Zero Gyro) -->
+      <div class="ma-scroll-stage" id="ma-scroll-stage">
+        <div class="ma-scroll-track">
+          <div class="ma-scene-canvas" id="ma-scene-canvas">
+            <img class="ma-scene-img" src="${window.__mobileStage}" alt="复古 3D 硬件作品集场景" decoding="async" fetchpriority="high">
             <button type="button" class="ma-hotspot" data-target="discs" aria-label="打开选碟展廊">
               <span class="ma-pin"><i class="ma-pin-dot"></i>光碟 01–05</span>
             </button>
@@ -131,11 +222,11 @@
             </button>
           </div>
         </div>
-        <div class="ma-fg-dust" id="ma-fg-dust">${buildDustHtml()}</div>
-        <div class="ma-atmosphere"></div>
-        <div class="ma-ruler left"></div>
-        <div class="ma-ruler right"></div>
       </div>
+
+      <div class="ma-atmosphere"></div>
+      <div class="ma-ruler left"></div>
+      <div class="ma-ruler right"></div>
 
       <!-- Home Editorial HUD (Portrait: Mobile HUD | Landscape: Full Desktop #archive-hud Layout) -->
       <header class="ma-hud-top">
@@ -147,15 +238,11 @@
         <div class="ma-top-right">
           <section class="ma-telemetry" aria-label="遥测">
             <dl>
-              <dt>ORBIT</dt><dd id="ma-orbit-readout">YAW +0.0° / PITCH +0.0°</dd>
-              <dt>TEMP</dt><dd>-42.6 °C · 60 FPS</dd>
+              <dt>VIEW</dt><dd id="ma-pan-readout">CENTER · 2:1 PAN</dd>
+              <dt>TEMP</dt><dd>-42.6 °C · STATIC</dd>
             </dl>
             <p class="ma-hud-target" id="ma-hud-target">/// TARGET · STANDBY</p>
           </section>
-          <button type="button" class="ma-gyro-btn" id="ma-gyro-btn" aria-pressed="false">
-            <span class="ma-gyro-dot"></span>
-            <span id="ma-gyro-label">体感视角</span>
-          </button>
         </div>
       </header>
 
@@ -171,7 +258,7 @@
 
       <!-- Desktop-style Bottom-Left Guide & Bottom-Right Valley Widget (Shown in Landscape) -->
       <aside class="ma-desktop-guide">
-        <span class="ma-dg-line">晃动或滑动移视角 · 点击硬件或目录进入</span>
+        <span class="ma-dg-line">左右滑动浏览场景 · 点击标签或目录进入</span>
         <div class="ma-dg-progress">
           <span class="ma-dg-bars" id="ma-dg-bars">${DISCS.map(() => '<i></i>').join('')}</span>
           <span id="ma-dg-count">0/5</span>
@@ -185,7 +272,7 @@
       </aside>
 
       <footer class="ma-hud-bottom">
-        <div class="ma-hint-line">晃动手机或滑动移视角 · 点击硬件进入</div>
+        <div class="ma-hint-line">左右滑动浏览场景 · 点击标签进入</div>
         <div class="ma-dock">
           <button type="button" class="ma-dock-btn primary" id="ma-dock-discs">选碟展廊 01–05</button>
           <button type="button" class="ma-dock-btn" id="ma-dock-crt">CRT 菜单</button>
@@ -276,120 +363,56 @@
     document.body.prepend(root);
 
     // =========================================================================
-    // 1. 2.5D PARALLAX PHYSICS (Gyroscope Tilt + Touch Drag + Subtle Breath)
+    // 1. STATIC HORIZONTAL SCROLL STAGE (Auto-Centered on Computer Rig)
     // =========================================================================
-    const viewport = document.getElementById('ma-viewport');
-    const bgSky = document.getElementById('ma-bg-sky');
-    const rigEl = document.getElementById('ma-rig');
-    const fgDust = document.getElementById('ma-fg-dust');
-    const gyroBtn = document.getElementById('ma-gyro-btn');
-    const gyroLabel = document.getElementById('ma-gyro-label');
-    const orbitReadout = document.getElementById('ma-orbit-readout');
+    const scrollStage = document.getElementById('ma-scroll-stage');
+    const stageImg = root.querySelector('.ma-scene-img');
+    window.__stageReady.then(() => {
+      if (stageImg.getAttribute('src') !== window.__mobileStage) stageImg.src = window.__mobileStage;
+    });
+    const panReadout = document.getElementById('ma-pan-readout');
     const seenDiscs = new Set();
     const dgBars = [...document.querySelectorAll('#ma-dg-bars i')];
     const dgCount = document.getElementById('ma-dg-count');
     const discIndexBtns = [...document.querySelectorAll('#ma-disc-index button')];
 
-    const isLandscape = () => window.innerWidth > window.innerHeight && window.innerHeight <= 520;
-    const getBaseX = () => (isLandscape() ? 0 : -0.10);
+    function centerStage() {
+      const maxScroll = Math.max(0, scrollStage.scrollWidth - scrollStage.clientWidth);
+      const panGuide = maxScroll > 1 ? '左右滑动浏览场景 · ' : '';
+      root.querySelector('.ma-hint-line').textContent = panGuide + '点击标签进入';
+      root.querySelector('.ma-dg-line').textContent = panGuide + '点击标签或目录进入';
+      if (panReadout) panReadout.textContent = maxScroll > 1 ? 'CENTER · 2:1 PAN' : 'CENTER · STATIC';
+      // Center on x = 50% (CRT monitor + resume + PC chassis dead-center)
+      scrollStage.scrollLeft = Math.round(maxScroll * 0.5);
+    }
+    centerStage();
+    requestAnimationFrame(centerStage);
+    window.addEventListener('resize', centerStage, { passive: true });
+    window.addEventListener('orientationchange', () => setTimeout(centerStage, 80), { passive: true });
 
-    // Normalized view offset [-1, 1]; centered in landscape, slightly left-centered (-0.10) in portrait
-    let targetX = getBaseX(), targetY = 0;
-    let curX = targetX, curY = 0;
-    let gyroEnabled = false;
-    let gyroBaseBeta = null;
-    let dragActive = false;
-    let dragStartX = 0, dragStartY = 0, dragOrigX = targetX, dragOrigY = 0;
-    let dragMoved = false;
+    // Optional mouse drag-to-scroll for desktop ?mobile=1 previews (touch uses native scroll)
+    let mouseDrag = false, mouseStartX = 0, mouseStartScroll = 0, mouseMoved = false;
+    scrollStage.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      mouseDrag = true;
+      mouseMoved = false;
+      mouseStartX = e.clientX;
+      mouseStartScroll = scrollStage.scrollLeft;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!mouseDrag) return;
+      const dx = e.clientX - mouseStartX;
+      if (Math.abs(dx) > 6) mouseMoved = true;
+      if (mouseMoved) scrollStage.scrollLeft = mouseStartScroll - dx;
+    });
+    window.addEventListener('pointerup', () => { mouseDrag = false; });
 
-    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-
-    window.addEventListener('resize', () => {
-      if (!dragActive && !gyroEnabled) {
-        targetX = getBaseX();
-        targetY = 0;
-      }
+    scrollStage.addEventListener('scroll', () => {
+      if (!panReadout) return;
+      const maxScroll = Math.max(1, scrollStage.scrollWidth - scrollStage.clientWidth);
+      const pct = Math.round(((scrollStage.scrollLeft / maxScroll) - 0.5) * 100);
+      panReadout.textContent = pct === 0 ? 'CENTER · 2:1 PAN' : `PAN ${pct > 0 ? '+' : ''}${pct}% · STATIC`;
     }, { passive: true });
-
-    function onOrientation(e) {
-      if (e.gamma == null || e.beta == null) return;
-      if (gyroBaseBeta === null) gyroBaseBeta = clamp(e.beta, 20, 75);
-      // Tilt left/right (±28 deg) & forward/back (±22 deg)
-      const nx = clamp(e.gamma / 26, -1, 1);
-      const ny = clamp((e.beta - gyroBaseBeta) / 22, -1, 1);
-      if (!dragActive) {
-        targetX = clamp(getBaseX() - nx * 0.92, -1, 1);
-        targetY = clamp(-ny * 0.78, -1, 1);
-      }
-    }
-
-    async function enableGyro(fromUserGesture) {
-      if (gyroEnabled) return;
-      if (typeof DeviceOrientationEvent === 'undefined') {
-        gyroLabel.textContent = '滑动视角';
-        return;
-      }
-      if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-        if (!fromUserGesture) return; // iOS 13+ requires user tap
-        try {
-          const state = await DeviceOrientationEvent.requestPermission();
-          if (state !== 'granted') {
-            gyroLabel.textContent = '滑动视角';
-            return;
-          }
-        } catch {
-          gyroLabel.textContent = '滑动视角';
-          return;
-        }
-      }
-      gyroEnabled = true;
-      gyroBaseBeta = null;
-      window.addEventListener('deviceorientation', onOrientation, { passive: true });
-      gyroBtn.classList.add('is-active');
-      gyroBtn.setAttribute('aria-pressed', 'true');
-      gyroLabel.textContent = '体感已开启';
-    }
-
-    // Auto-enable on Android / non-permission browsers; tap button on iOS
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') {
-      enableGyro(false);
-    }
-    gyroBtn.addEventListener('click', () => {
-      if (gyroEnabled) {
-        gyroEnabled = false;
-        window.removeEventListener('deviceorientation', onOrientation);
-        gyroBtn.classList.remove('is-active');
-        gyroBtn.setAttribute('aria-pressed', 'false');
-        gyroLabel.textContent = '体感视角';
-        targetX = getBaseX();
-        targetY = 0;
-      } else {
-        enableGyro(true);
-      }
-    });
-
-    // Touch / pointer drag to pan pseudo-3D view smoothly
-    viewport.addEventListener('pointerdown', (e) => {
-      dragActive = true;
-      dragMoved = false;
-      dragStartX = e.clientX;
-      dragStartY = e.clientY;
-      dragOrigX = targetX;
-      dragOrigY = targetY;
-    });
-    viewport.addEventListener('pointermove', (e) => {
-      if (!dragActive) return;
-      const dx = e.clientX - dragStartX;
-      const dy = e.clientY - dragStartY;
-      if (Math.hypot(dx, dy) > 8) dragMoved = true;
-      if (dragMoved) {
-        targetX = clamp(dragOrigX + dx / (window.innerWidth * 0.42), -1, 1);
-        targetY = clamp(dragOrigY + dy / (window.innerHeight * 0.45), -1, 1);
-      }
-    });
-    const endDrag = () => { dragActive = false; };
-    viewport.addEventListener('pointerup', endDrag);
-    viewport.addEventListener('pointercancel', endDrag);
 
     // =========================================================================
     // 2. OVERLAY CONTROLLER (Disc Gallery / CRT Menu / Resume Reader)
@@ -400,19 +423,7 @@
     const resumeImg = document.getElementById('ma-resume-img');
 
     let activeOverlay = null;
-    let rafId = 0;
-    function needsLoop() {
-      return !document.hidden && (!activeOverlay || activeOverlay === galleryEl);
-    }
-    function syncLoop() {
-      if (needsLoop()) {
-        if (!rafId) rafId = requestAnimationFrame(tick);
-      } else if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-    }
-    document.addEventListener('visibilitychange', syncLoop);
+    let galleryRaf = 0;
 
     function openOverlay(el) {
       [galleryEl, crtEl, resumeEl].forEach((ov) => {
@@ -424,16 +435,17 @@
       if (el === resumeEl && !resumeImg.src) {
         resumeImg.src = './resume-a4.jpg?v=20261222-qinrui';
       }
-      syncLoop();
+      if (el === galleryEl) kickGallery();
+      else if (galleryRaf) { cancelAnimationFrame(galleryRaf); galleryRaf = 0; }
     }
     function closeAll() {
       openOverlay(null);
     }
 
-    // Bind Hardware Hotspots + Bottom Dock
+    // Bind Hardware Hotspots + Bottom Dock + Landscape Disc Index
     root.querySelectorAll('.ma-hotspot').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (dragMoved) return;
+        if (mouseMoved) { mouseMoved = false; return; }
         const t = btn.dataset.target;
         if (t === 'discs') openGallery(0);
         else if (t === 'crt') openOverlay(crtEl);
@@ -459,7 +471,7 @@
     });
 
     // =========================================================================
-    // 3. SWIPEABLE 3D COVERFLOW DISC GALLERY (Replicating #disc-gallery)
+    // 3. SWIPEABLE COVERFLOW DISC GALLERY (On-Demand rAF — Zero Idle Drain)
     // =========================================================================
     const slides = [...document.querySelectorAll('.ma-disc-slide')];
     const dots = [...document.querySelectorAll('#ma-g-dots i')];
@@ -476,8 +488,8 @@
 
     const N = DISCS.length;
     let currentDisc = 0;
-    let carouselPos = 0;     // continuous float index
-    let carouselTarget = 0;  // integer target index
+    let carouselPos = 0;
+    let carouselTarget = 0;
     let swipeActive = false;
     let swipeStartX = 0;
     let swipeBasePos = 0;
@@ -488,13 +500,54 @@
     }
 
     function shortestDelta(idx, centerFloat) {
-      let d = idx - wrapIdx(Math.round(centerFloat));
-      // Smooth continuous delta
-      let c = ((centerFloat % N) + N) % N;
-      d = idx - c;
+      const c = ((centerFloat % N) + N) % N;
+      let d = idx - c;
       if (d > N / 2) d -= N;
       if (d < -N / 2) d += N;
       return d;
+    }
+
+    function paintDiscs() {
+      const spacing = Math.min(window.innerWidth * 0.56, 220);
+      slides.forEach((slide, idx) => {
+        const d = shortestDelta(idx, carouselPos);
+        const absD = Math.abs(d);
+        const x = d * spacing;
+        const z = -absD * 145;
+        const ry = -d * 34;
+        const sc = Math.max(0.58, 1 - absD * 0.24);
+        const bright = Math.max(0.28, 1 - absD * 0.56);
+        const op = absD <= 1.5 ? 1 : Math.max(0, 1 - (absD - 1.5) * 3.2);
+        slide.style.transform = `translate3d(${x.toFixed(1)}px, 0, ${z.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
+        slide.style.opacity = op.toFixed(3);
+        slide.style.filter = `brightness(${bright.toFixed(3)})`;
+        slide.style.pointerEvents = absD < 1.35 ? 'auto' : 'none';
+        slide.style.zIndex = String(10 - Math.round(absD * 3));
+        slide.classList.toggle('is-center', absD < 0.28);
+      });
+    }
+
+    function galleryTick() {
+      galleryRaf = 0;
+      if (activeOverlay !== galleryEl || document.hidden) return;
+      if (!swipeActive) {
+        const diff = carouselTarget - carouselPos;
+        if (Math.abs(diff) < 0.002) {
+          carouselPos = carouselTarget;
+          paintDiscs();
+          return;
+        }
+        carouselPos += diff * 0.18;
+      }
+      paintDiscs();
+      galleryRaf = requestAnimationFrame(galleryTick);
+    }
+
+    function kickGallery() {
+      paintDiscs();
+      if (!galleryRaf && activeOverlay === galleryEl) {
+        galleryRaf = requestAnimationFrame(galleryTick);
+      }
     }
 
     function updateDiscCopy(idx) {
@@ -531,18 +584,19 @@
       carouselTarget += delta;
       currentDisc = wrapIdx(Math.round(carouselTarget));
       updateDiscCopy(currentDisc);
+      kickGallery();
     }
 
     document.getElementById('ma-disc-prev').addEventListener('click', () => stepDisc(-1));
     document.getElementById('ma-disc-next').addEventListener('click', () => stepDisc(1));
 
-    // Touch swipe on the carousel stage
     carouselStage.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.ma-nav-arrow')) return;
       swipeActive = true;
       swipeMoved = false;
       swipeStartX = e.clientX;
       swipeBasePos = carouselPos;
+      kickGallery();
     });
     carouselStage.addEventListener('pointermove', (e) => {
       if (!swipeActive) return;
@@ -564,96 +618,67 @@
       carouselTarget = Math.round(carouselPos);
       currentDisc = wrapIdx(carouselTarget);
       updateDiscCopy(currentDisc);
+      kickGallery();
     };
     carouselStage.addEventListener('pointerup', endSwipe);
     carouselStage.addEventListener('pointercancel', endSwipe);
 
+    // Bayer wipe transitions for ALL project links (Center disc, Enter button, CRT rows)
     slides.forEach((slide, idx) => {
       slide.addEventListener('click', () => {
         if (swipeMoved) return;
         const d = shortestDelta(idx, carouselTarget);
         if (Math.abs(d) < 0.25) {
-          window.location.assign(`${DISCS[idx].href}${linkSuffix}`);
+          navigateWithBayer(`${DISCS[idx].href}${linkSuffix}`);
         } else {
           stepDisc(Math.sign(d));
         }
       });
     });
 
+    gEnter.addEventListener('click', (e) => {
+      e.preventDefault();
+      navigateWithBayer(gEnter.getAttribute('href'));
+    });
+
+    root.querySelectorAll('.ma-crt-row').forEach((row) => {
+      row.addEventListener('click', (e) => {
+        e.preventDefault();
+        navigateWithBayer(row.getAttribute('href'));
+      });
+    });
+
     updateDiscCopy(0);
+    paintDiscs();
 
-    // =========================================================================
-    // 4. LIGHTWEIGHT 60FPS ANIMATION LOOP (Only transforms — zero WebGL!)
-    //    Automatically pauses when CRT/Resume overlays or tab are inactive.
-    // =========================================================================
-    const t0 = performance.now();
-    let lastOrbitText = '';
-    function tick(now) {
-      rafId = 0;
-      if (!needsLoop()) return;
-      const elapsed = (now - t0) * 0.001;
-      // Gentle idle breathing drift when not dragging or tilting
-      const idleX = (!dragActive && !gyroEnabled) ? Math.sin(elapsed * 0.55) * 0.08 : 0;
-      const idleY = (!dragActive && !gyroEnabled) ? Math.cos(elapsed * 0.42) * 0.05 : 0;
+    const params = new URLSearchParams(location.search);
+    const select = params.get('disc');
+    if (window.__archiveBack?.overlay === galleryEl.id) openGallery(window.__archiveBack.disc);
+    else if (window.__archiveBack?.overlay === crtEl.id) openOverlay(crtEl);
+    else if (params.get('resume') === '1' || location.hash === '#resume') openOverlay(resumeEl);
+    else if (/^0?[1-5]$/.test(select)) openGallery(Number(select) - 1);
+    else if (params.get('select') === '1') openGallery(0);
 
-      curX += (clamp(targetX + idleX, -1, 1) - curX) * 0.09;
-      curY += (clamp(targetY + idleY, -1, 1) - curY) * 0.09;
-
-      if (!activeOverlay) {
-        // Multi-plane 2.5D parallax transforms (clamped inside overscan in landscape so zero black edges ever appear)
-        const land = isLandscape();
-        const maxPanX = land ? Math.min(window.innerWidth * 0.042, 36) : Math.min(window.innerWidth * 0.34, 140);
-        const maxPanY = land ? Math.min(window.innerHeight * 0.045, 18) : 32;
-        const panX = curX * maxPanX;
-        const panY = curY * maxPanY;
-        const rotY = -curX * (land ? 4.2 : 8.5);
-        const rotX = curY * (land ? 2.8 : 5.5);
-
-        if (!land) {
-          bgSky.style.transform = `translate3d(${(panX * 0.28).toFixed(1)}px, ${(panY * 0.32).toFixed(1)}px, 0) scale(1.06)`;
-        }
-        rigEl.style.transform = `translate3d(${panX.toFixed(1)}px, ${panY.toFixed(1)}px, 0) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg)`;
-        fgDust.style.transform = `translate3d(${(panX * 1.42).toFixed(1)}px, ${(panY * 1.35).toFixed(1)}px, 0)`;
-        if (land && orbitReadout) {
-          const yaw = (-curX * 12.5).toFixed(1);
-          const pitch = (curY * 6.0).toFixed(1);
-          const nextOrbit = `YAW ${yaw >= 0 ? '+' : ''}${yaw}° / PITCH ${pitch >= 0 ? '+' : ''}${pitch}°`;
-          if (nextOrbit !== lastOrbitText) {
-            lastOrbitText = nextOrbit;
-            orbitReadout.textContent = nextOrbit;
-          }
-        }
-      } else if (activeOverlay === galleryEl) {
-        if (!swipeActive) {
-          carouselPos += (carouselTarget - carouselPos) * 0.16;
-        }
-        const spacing = Math.min(window.innerWidth * 0.56, 220);
-        slides.forEach((slide, idx) => {
-          const d = shortestDelta(idx, carouselPos);
-          const absD = Math.abs(d);
-          const x = d * spacing;
-          const z = -absD * 145;
-          const ry = -d * 34 + (absD < 0.3 ? -curX * 9 : 0);
-          const rx = absD < 0.3 ? curY * 6 : 0;
-          const sc = Math.max(0.58, 1 - absD * 0.24);
-          // Solid opaque discs: darken flanking discs via brightness instead of making them semi-transparent
-          const bright = Math.max(0.28, 1 - absD * 0.56);
-          const op = absD <= 1.5 ? 1 : Math.max(0, 1 - (absD - 1.5) * 3.2);
-          slide.style.transform = `translate3d(${x.toFixed(1)}px, 0, ${z.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
-          slide.style.opacity = op.toFixed(3);
-          slide.style.filter = `brightness(${bright.toFixed(3)})`;
-          slide.style.pointerEvents = absD < 1.35 ? 'auto' : 'none';
-          slide.style.zIndex = String(10 - Math.round(absD * 3));
-          slide.classList.toggle('is-center', absD < 0.28);
-        });
-      }
-      if (needsLoop()) rafId = requestAnimationFrame(tick);
+    // Match the outgoing frame before the first paint, even if the hero is uncached.
+    const html = document.documentElement;
+    if (html.hasAttribute('data-mobile-return')) {
+      try { sessionStorage.removeItem(HANDOFF_KEY); } catch {}
+      const target = activeOverlay === resumeEl ? resumeImg :
+        activeOverlay === galleryEl ? slides[currentDisc].querySelector('img') : stageImg;
+      const paint = target?.decode?.().catch(() => {});
+      Promise.race([paint, new Promise(done => setTimeout(done, 2200))]).then(() => {
+        bayerCurtain.run('reveal', 340);
+        delete html.dataset.mobileReturn;
+      });
     }
-    syncLoop();
-
-    // Handle deep links back from project pages (#resume or ?select=1)
-    if (location.hash === '#resume') openOverlay(resumeEl);
-    else if (new URLSearchParams(location.search).get('select') === '1') openGallery(0);
+    window.addEventListener('pageshow', event => {
+      if (!event.persisted) return;
+      navigating = false;
+      delete html.dataset.mobileReturn;
+      bayerCurtain.run('reveal', 340);
+      kickGallery();
+    });
+    window.addEventListener('visibilitychange', () => { if (!document.hidden) kickGallery(); });
   }
 
   if (document.readyState === 'loading') {

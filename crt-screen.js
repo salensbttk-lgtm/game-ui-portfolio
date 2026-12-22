@@ -46,15 +46,6 @@ function createCrtSmokeBackdrop() {
   const canvas = document.createElement('canvas');
   canvas.className = 'crt-smoke-dither';
   canvas.setAttribute('aria-hidden', 'true');
-  const gl = canvas.getContext('webgl', {
-    alpha: false,
-    antialias: false,
-    depth: false,
-    stencil: false,
-    preserveDrawingBuffer: false,
-    powerPreference: 'low-power',
-  });
-  if (!gl) return { canvas, available: false, resize() {}, setActive() {}, setOpacity() {}, pointer() {} };
 
   const vsSrc = `attribute vec2 aPosition; void main() { gl_Position = vec4(aPosition, 0.0, 1.0); }`;
   const fsSrc = `
@@ -102,61 +93,92 @@ void main(){
   gl_FragColor = vec4(mix(uColor, uDot, lit), 1.0);
 }`;
 
-  const compile = (type, src) => {
-    const sh = gl.createShader(type);
-    gl.shaderSource(sh, src);
-    gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { gl.deleteShader(sh); return null; }
-    return sh;
-  };
-  const vs = compile(gl.VERTEX_SHADER, vsSrc);
-  const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
-  const prog = gl.createProgram();
-  if (!vs || !fs || !prog) return { canvas, available: false, resize() {}, setActive() {}, setOpacity() {}, pointer() {} };
-  gl.attachShader(prog, vs);
-  gl.attachShader(prog, fs);
-  gl.linkProgram(prog);
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    gl.deleteProgram(prog);
-    return { canvas, available: false, resize() {}, setActive() {}, setOpacity() {}, pointer() {} };
-  }
-  gl.useProgram(prog);
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog, 'aPosition');
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const reduced = matchMedia(REDUCED_MOTION);
+  const fine = matchMedia('(hover: hover) and (pointer: fine)');
+  const touch = matchMedia('(pointer: coarse)');
+  let gl = null, prog = null, locs = null, initialized = false, failed = false;
+  let running = false, lost = false, frame = 0, lastDraw = 0, forceDraw = true;
+  let lastW = 0, lastH = 0;
+  let x = 0.5, y = 0.5, tx = 0.5, ty = 0.5;
+  const start = performance.now();
 
-  const locs = new Map();
   const u = (name) => {
     if (!locs.has(name)) locs.set(name, gl.getUniformLocation(prog, name));
     return locs.get(name);
   };
-  // Deep CRT screen base (#121412) + subtle CRT acid-green Bayer dots (#C0FF04 @ ~26% mix)
-  gl.uniform3f(u('uColor'), 0.071, 0.078, 0.071);
-  gl.uniform3f(u('uDot'), 0.25, 0.32, 0.06);
-  gl.uniform1f(u('uPixel'), 1.0);
-  gl.uniform1f(u('uScale'), 0.9);
-  gl.uniform1f(u('uSpeed'), 0.065);
-  gl.uniform1f(u('uLo'), 0.4);
-  gl.uniform1f(u('uHi'), 1.0);
 
-  const reduced = matchMedia(REDUCED_MOTION);
-  const fine = matchMedia('(hover: hover) and (pointer: fine)');
-  const touch = matchMedia('(pointer: coarse)');
-  let running = false, lost = false, frame = 0, lastDraw = 0, forceDraw = true;
-  let x = 0.5, y = 0.5, tx = 0.5, ty = 0.5;
-  const start = performance.now();
+  // Lazy-init WebGL context ONLY when CRT menu is actually opened (saves 1 full WebGL context during startup & home!)
+  function ensureGl() {
+    if (initialized) return !failed && !lost;
+    initialized = true;
+    gl = canvas.getContext('webgl', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'low-power',
+    });
+    if (!gl) { failed = true; return false; }
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { gl.deleteShader(sh); return null; }
+      return sh;
+    };
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    prog = gl.createProgram();
+    if (!vs || !fs || !prog) { failed = true; return false; }
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      gl.deleteProgram(prog);
+      failed = true;
+      return false;
+    }
+    gl.useProgram(prog);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'aPosition');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    locs = new Map();
+    gl.uniform3f(u('uColor'), 0.071, 0.078, 0.071);
+    gl.uniform3f(u('uDot'), 0.25, 0.32, 0.06);
+    gl.uniform1f(u('uPixel'), 1.0);
+    gl.uniform1f(u('uScale'), 0.9);
+    gl.uniform1f(u('uSpeed'), 0.065);
+    gl.uniform1f(u('uLo'), 0.4);
+    gl.uniform1f(u('uHi'), 1.0);
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; cancelAnimationFrame(frame); frame = 0; });
+    if (lastW && lastH) applySize(lastW, lastH);
+    return true;
+  }
+
+  function applySize(w, h) {
+    if (!gl || failed || lost || !w || !h) return;
+    const budget = touch.matches ? 1366 * 768 * 0.6 : 1366 * 768;
+    const scale = Math.min(touch.matches ? 1 : 1.1, Math.sqrt(budget / Math.max(1, w * h)));
+    const cw = Math.max(1, Math.round(w * scale));
+    const ch = Math.max(1, Math.round(h * scale));
+    if (canvas.width !== cw) canvas.width = cw;
+    if (canvas.height !== ch) canvas.height = ch;
+    gl.uniform2f(u('uRes'), cw, ch);
+  }
 
   function draw(now) {
     frame = 0;
-    if (!running || lost || document.hidden) return;
+    if (!running || lost || failed || document.hidden || !gl) return;
     const follow = fine.matches && !reduced.matches;
     const haloActive = follow && (Math.abs(tx - x) + Math.abs(ty - y) > 0.003);
-    if (!forceDraw && !haloActive && now - lastDraw < 32) {
+    // 25fps cadence is visually identical for slow smoke while halving GPU load
+    if (!forceDraw && !haloActive && now - lastDraw < 40) {
       if (!reduced.matches) frame = requestAnimationFrame(draw);
       return;
     }
@@ -174,25 +196,28 @@ void main(){
   function wake() {
     forceDraw = true;
     if (frame) cancelAnimationFrame(frame);
-    frame = running && !lost && !document.hidden ? requestAnimationFrame(draw) : 0;
+    frame = running && !lost && !failed && !document.hidden ? requestAnimationFrame(draw) : 0;
   }
   function resize(w, h) {
-    if (!w || !h || lost) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, touch.matches ? 1 : 1.2);
-    const budget = 1366 * 768 * (touch.matches ? 0.6 : 1);
-    const scale = Math.min(dpr, Math.sqrt(budget / Math.max(1, w * h)));
-    const cw = Math.max(1, Math.round(w * scale));
-    const ch = Math.max(1, Math.round(h * scale));
-    if (canvas.width !== cw) canvas.width = cw;
-    if (canvas.height !== ch) canvas.height = ch;
-    gl.uniform2f(u('uRes'), cw, ch);
-    wake();
+    lastW = w;
+    lastH = h;
+    if (initialized && gl && !lost && !failed) {
+      applySize(w, h);
+      wake();
+    }
   }
   function setActive(next) {
     if (running === next) return;
     running = next;
-    if (running) wake();
-    else { cancelAnimationFrame(frame); frame = 0; }
+    if (running) {
+      if (!ensureGl()) return;
+      if (!canvas.width && lastW && lastH) applySize(lastW, lastH);
+      else if (!canvas.width) applySize(window.innerWidth, window.innerHeight);
+      wake();
+    } else {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
   }
   function setOpacity(alpha) {
     canvas.style.opacity = String(clamp(alpha, 0, 1));
@@ -203,7 +228,6 @@ void main(){
     ty = clamp(1 - clientY / Math.max(1, window.innerHeight), 0, 1);
   }
   document.addEventListener('visibilitychange', wake);
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; cancelAnimationFrame(frame); frame = 0; });
   return { canvas, available: true, resize, setActive, setOpacity, pointer };
 }
 
@@ -803,7 +827,12 @@ function createChannelNoise() {
 }
 
 function createMonitorPreviews(canvas, menu, labels, glass, motion, pixelReady, changed) {
-  const ctx = canvas.getContext('2d');
+  // Interference has a 256 × 205 cell grid. Use two pixels per cell only
+  // while tuning. The resting cover and menu retain the native artwork.
+  const tuning = makeCanvas(WIDTH / 2, HEIGHT / 2);
+  const staticContext = canvas.getContext('2d');
+  const tuningContext = tuning.getContext('2d');
+  let changing = false;
   const covers = new Map();
   let noise, timer = 0, frame = 0, generation = 0;
   let current = menu, target = menu;
@@ -836,7 +865,9 @@ function createMonitorPreviews(canvas, menu, labels, glass, motion, pixelReady, 
   // The cached menu and covers hold only the signal. Apply the same
   // glass once, above every frame, including static and the clean endpoint.
   function draw(signal, field, step = 0) {
-    const {width,height} = canvas;
+    changing = field !== undefined;
+    const ctx = changing ? tuningContext : staticContext;
+    const {width,height} = ctx.canvas;
     if (signal) ctx.drawImage(signal,0,0,width,height);
     if (field !== undefined) {
       noise ??= createChannelNoise();
@@ -851,10 +882,10 @@ function createMonitorPreviews(canvas, menu, labels, glass, motion, pixelReady, 
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       if (signal && !step) ctx.globalAlpha = Math.min(1,.46+field*.21);
-      ctx.drawImage(snow,0,0,snow.width*DOT*SCALE,snow.height*DOT*SCALE);
+      ctx.drawImage(snow,0,0,snow.width*DOT*width/WIDTH,snow.height*DOT*height/HEIGHT);
       ctx.restore();
     }
-    ctx.drawImage(glass,0,0);
+    ctx.drawImage(glass,0,0,width,height);
     changed();
   }
 
@@ -924,7 +955,7 @@ function createMonitorPreviews(canvas, menu, labels, glass, motion, pixelReady, 
   }
 
   motion.addEventListener('change', () => { if (motion.matches && frame) finish(); });
-  return { warm, select, reset, refresh() { if (current === menu) draw(menu); } };
+  return { warm, select, reset, tuning, get changing(){return changing;}, refresh() { if (current === menu) draw(menu); } };
 }
 
 function createPainter(labels, motion, initialLayout, changed) {
@@ -950,8 +981,7 @@ function createPainter(labels, motion, initialLayout, changed) {
   let title, monitor;
   const monitorTitleCanvas = makeCanvas();
   const monitorTitleContext = getArtworkContext(monitorTitleCanvas);
-  let ink = createMenuInk(labels,false,false);
-  let monitorInk = createMenuInk(labels,false,true);
+  let ink, monitorInk;
   const selection = createSelection(labels,motion,changed);
 
   function paintTitle(ctx,placement,source = phosphor) {
@@ -1071,46 +1101,53 @@ function createPainter(labels, motion, initialLayout, changed) {
     changed();
   }
 
-  function localFont(family, filename, fontProperties, onLoad) {
-    if (!window.FontFace || !document.fonts) return;
-    const url = new URL(`./fonts/${filename}`, import.meta.url);
-    return new FontFace(family, `url("${url.href}") format("woff2")`, fontProperties).load().then((face) => {
+  async function localFont(family, url, properties) {
+    try {
+      const face = await new FontFace(family, 'url("' + new URL(url, import.meta.url).href + '") format("woff2")', properties).load();
       document.fonts.add(face);
-      onLoad();
-      repaint();
-    }).catch(() => {});
+      return true;
+    } catch { return false; }
   }
 
-  const pixelReady = localFont(PIXEL_FAMILY, 'ark-pixel-12px-monospaced-zh_hans.ttf.woff2', {}, () => {
-    ink = createMenuInk(labels,true,false);
-    monitorInk = createMenuInk(labels,true,true);
-  });
+  const pixelReady = localFont(PIXEL_FAMILY, './projects/shared/fonts/source-han-sans-sc/2.005R/page-pixel.woff2', {});
+  const heavyReady = localFont(HEAVY_FAMILY, './fonts/source-han-heavy.woff2', { weight: '900' });
+  const headingReady = localFont('BBH Bogle', './fonts/bbh-bogle-portfolio.woff2', { weight: '400' });
   const previews = createMonitorPreviews(canvas,menu,labels,glass,motion,pixelReady,() => { revision++; });
-  repaint();
-  localFont(HEAVY_FAMILY, 'source-han-heavy.woff2', { weight: '900' }, () => { heavyFontLoaded = true; });
-  localFont('BBH Bogle', 'bbh-bogle-portfolio.woff2', { weight: '400' }, () => { portfolioFontLoaded = true; });
   const year = new Image();
-  year.addEventListener('load', () => {
-    yearArtwork = makeCanvas(year.naturalWidth, year.naturalHeight);
-    const tint = yearArtwork.getContext('2d');
-    tint.fillStyle = YEAR_INK;
-    tint.fillRect(0, 0, yearArtwork.width, yearArtwork.height);
-    tint.globalCompositeOperation = 'destination-in';
-    tint.drawImage(year, 0, 0);
-    repaint();
-  }, { once: true });
   year.src = new URL('./crt-2026.png', import.meta.url).href;
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  // Avoid painting fallback glyphs, followed by four full blurred repaints.
+  // The model needs the monitor atlas. The fullscreen atlas can wait for focus.
+  let hasPixel = false;
+  const ready = Promise.all([pixelReady, heavyReady, headingReady, year.decode().catch(()=>{}), window.monolithStartup?.fromProject ? null : window.monolithStartup?.splitReady])
+    .then(async ([pixel, heavy, heading]) => {
+      hasPixel = pixel;
+      heavyFontLoaded = heavy;
+      portfolioFontLoaded = heading;
+      if (year.naturalWidth) {
+        yearArtwork = makeCanvas(year.naturalWidth, year.naturalHeight);
+        const tint = yearArtwork.getContext('2d');
+        tint.fillStyle = YEAR_INK;
+        tint.fillRect(0, 0, yearArtwork.width, yearArtwork.height);
+        tint.globalCompositeOperation = 'destination-in';
+        tint.drawImage(year, 0, 0);
+      }
+      await nextFrame();
+      monitorInk = createMenuInk(labels,hasPixel,true);
+      await nextFrame();
+      repaint();
+    });
 
   return {
-    canvas,underlay,traces,marker,selection,labels,paintTitle,previews,
+    canvas,underlay,traces,marker,selection,labels,paintTitle,previews,ready,
     get title() { return title; },
     get monitor() { return monitor; },
-    get ink() { return ink; },
+    get ink() { return ink ??= createMenuInk(labels,hasPixel,false); },
     get layout() { return layout; },
     setLayout(next) {
       if (layout === next) return;
       layout = next;
-      repaint();
+      if (monitorInk) repaint();
     },
     get revision() { return revision; }
   };
@@ -1274,9 +1311,8 @@ export function createCrtDisplay({ projects, onActivate, onClose, onChooseDiscs 
   const narrow = matchMedia('(max-width: 480px)');
   const getLayout = () => narrow.matches ? COMPACT_LAYOUT : DEFAULT_LAYOUT;
   let geometry = null;
-  // Only the monitor uses the Chinese project names. The disc picker and
-  // home rail continue to use the English titles in DISC_COPY.
-  const labels = projects.map(({sub1}) => sub1.split(' — ',1)[0].replace(/\s*·\s*/g,'·'));
+  // Use the Chinese project titles from DISC_COPY (not the long sub1 descriptions).
+  const labels = projects.map(({title}) => title.replace(/\s*·\s*/g,'·'));
   const smoke = createCrtSmokeBackdrop();
   const painter = createPainter(labels, motion, getLayout(), rows => geometry?.paint(1, null, rows));
   const viewportArtwork = createViewportArtwork(painter, smoke.available);
@@ -1342,6 +1378,11 @@ export function createCrtDisplay({ projects, onActivate, onClose, onChooseDiscs 
     menu.style.height = `${rect.height / height * 100}%`;
   }
   function prepare() {
+    if (!painter.title) return;
+    if (!glassMounted) {
+      window.mountScreenCrtOverlay?.(bezel);
+      glassMounted = true;
+    }
     const width = window.innerWidth, height = window.innerHeight;
     const pixelRatio = window.devicePixelRatio || 1;
     if (geometry?.width === width && geometry.height === height && geometry.layout === painter.layout &&
@@ -1404,7 +1445,7 @@ export function createCrtDisplay({ projects, onActivate, onClose, onChooseDiscs 
   const stage = document.getElementById('stage');
   if (stage) stage.after(root,bezel);
   else document.body.append(root,bezel);
-  window.mountScreenCrtOverlay?.(bezel);
+  let glassMounted = false;
 
   function select(index, moveFocus = false, animate = true) {
     if (!rows[index]) return;
@@ -1593,6 +1634,7 @@ export function createCrtDisplay({ projects, onActivate, onClose, onChooseDiscs 
   }
 
   return {
+    ready: painter.ready,
     canvas: painter.canvas,
     previews: painter.previews,
     get revision() { return painter.revision; },

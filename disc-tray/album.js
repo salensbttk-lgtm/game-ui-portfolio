@@ -39,8 +39,9 @@ export const albumThemes=[
 
 export function applyDiscArtwork(mesh,map,theme){
  if(!map)return;
- // Each plate in rig.glb has its own UVs. Register the hub and the rim once,
- // before the gallery and the insertion animation reuse the same meshes.
+ // Each plate in rig.glb shares geometry buffers; clone UV attribute per disc so hubs align independently.
+ mesh.geometry=mesh.geometry.clone();
+ mesh.geometry.setAttribute('uv',mesh.geometry.attributes.uv.clone());
  const {position,uv}=mesh.geometry.attributes;
  const [cx,cy]=theme.hub;
  for(let i=0;i<position.count;i++){
@@ -150,12 +151,63 @@ export function sortCaseTransparency(groups,camera){
  groups.sort((a,b)=>b.userData.cameraDistance-a.userData.cameraDistance).forEach((group,rank)=>{for(const mesh of group.userData.transparentMeshes??[])mesh.renderOrder=20+rank*5+(mesh.userData.caseLayer??0);});
 }
 
-export async function loadAlbumResources(renderer){
- const loader=new THREE.TextureLoader(), url=n=>new URL('./assets/'+n,import.meta.url).href;
- const [maps,bytes]=await Promise.all([
-  Promise.all(['tray-original-user','print','rim-strip',...albumThemes.map(t=>'fronts/'+t.number)].map(n=>loader.loadAsync(url(n+'.webp')))),
-  fetch(url('edge-uv.bin')).then(r=>{if(!r.ok)throw Error('Missing case edge UV');return r.arrayBuffer()})
- ]);
+// Decode the large opaque disc faces in a short-lived worker. Transfer buffers
+// instead of live image elements, so the driver does not re-decode WebP at draw time.
+function createAlbumLoader() {
+ const loader = new THREE.TextureLoader();
+ const pending = new Map();
+ let worker, nextId = 0;
+ function close() {
+   worker?.terminate();
+   worker = null;
+   for (const resolve of pending.values()) resolve(null);
+   pending.clear();
+ }
+ if (window.Worker && window.OffscreenCanvas && window.createImageBitmap) {
+   try {
+     worker = new Worker(new URL('./texture-worker.js',import.meta.url));
+     worker.onerror = close;
+     worker.onmessage = ({data}) => pending.get(data.id)?.(data);
+   } catch { close(); }
+ }
+ async function load(url, opaque, retainOriginal = false) {
+   if (opaque && worker) {
+     try {
+       const response = await fetch(url);
+       if (!response.ok) throw Error('Artwork unavailable');
+       const blob = await response.blob();
+       if (worker) {
+         const id = ++nextId;
+         const result = await new Promise(resolve => {
+           const timer = setTimeout(() => pending.get(id)?.(null), 4000);
+           pending.set(id, data => { clearTimeout(timer); pending.delete(id); resolve(data); });
+           worker.postMessage({id, blob});
+         });
+         if (result?.bytes) {
+           const texture = new THREE.DataTexture(new Uint8Array(result.bytes),result.width,result.height);
+           texture.minFilter = THREE.LinearMipmapLinearFilter;
+           texture.magFilter = THREE.LinearFilter;
+           texture.generateMipmaps = true;
+           texture.needsUpdate = true;
+           // The reader uses the original JPEG without a second network request.
+           if (retainOriginal) texture.userData.printBlob = blob;
+           return texture;
+         }
+       }
+     } catch { /* A missing worker or bitmap decoder falls back to the original loader. */ }
+   }
+   return loader.loadAsync(url);
+ }
+ return {load,close};
+}
+
+export async function loadAlbumResources(renderer, paperURL, modelBuffer){
+ const loader=createAlbumLoader(), url=n=>new URL('./assets/'+n,import.meta.url).href;
+ const [maps,bytes,paperMap]=await Promise.all([
+  Promise.all(['tray-original-user','print','rim-strip',...albumThemes.map(t=>'fronts/'+t.number)].map((n,i)=>loader.load(url(n+'.webp'), i===0 || i>=3))),
+  modelBuffer(url('edge-uv.bin'), '?v=20261222-opt3', 512 * 512 * 2),
+  paperURL ? loader.load(paperURL, true, true) : null
+ ]).finally(loader.close);
  const [trayMap,printMap,rimMap,...discMaps]=maps;
  maps.forEach((t,i)=>{
   t.colorSpace=THREE.SRGBColorSpace;
@@ -167,5 +219,5 @@ export async function loadAlbumResources(renderer){
  const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.font='bold 72px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
  albumThemes.forEach((theme,i)=>ctx.fillText(theme.number,i*128+64,64));
  const numberMap=new THREE.CanvasTexture(canvas);numberMap.colorSpace=THREE.SRGBColorSpace;
- return {trayMap,printMap,rimMap,discMaps,edgeUV,numberMap,trayTemplate:createCase01Tray(trayMap)};
+ return {paperMap,trayMap,printMap,rimMap,discMaps,edgeUV,numberMap,trayTemplate:createCase01Tray(trayMap)};
 }
