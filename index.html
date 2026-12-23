@@ -2756,7 +2756,7 @@
     const [
       THREE,
       { GLTFLoader },
-      { createDiscShowcase, DISC_COPY },
+      { createDiscShowcase, createProgramQueue, DISC_COPY },
       { createAzureProject },
       { createCrtDisplay },
       { createCrtFocus },
@@ -2767,10 +2767,10 @@
     ] = await Promise.all([
       import('three'),
       import('three/addons/loaders/GLTFLoader.js'),
-      import('./disc-showcase.js?v=20261223-r6'),
+      import('./disc-showcase.js?v=20261223-r7'),
       import('./projects/azure-gift/launcher.js?v=20261223-chapter'),
       import('./crt-screen.js?v=20261223-r6'),
-      import('./crt-focus.js?v=20261222-r6'),
+      import('./crt-focus.js?v=20261223-r7'),
       import('./disc-tray/album.js?v=20261222-r11'),
       import('./disc-tray/organizer.js?v=20261222-r11'),
       import('./float-rig.js?v=20261221-line-alpha'),
@@ -2831,6 +2831,7 @@
     renderer.autoClear = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
+    const preparePrograms=createProgramQueue(renderer);
 
     // Prefiltered Three r164 RoomEnvironment (.04 blur). Loading its existing
     // reflection data avoids rendering and blurring a cubemap on every launch.
@@ -4205,7 +4206,7 @@
         const consoleFloats=(consolePart?.children??[]).filter(node=>node.name==='Console float'||node.name==='Controller float')
           .map(node=>({node,restPosition:node.position.clone(),restRotation:node.quaternion.clone(),
             savedPosition:new THREE.Vector3(),savedRotation:new THREE.Quaternion()}));
-        showcase=createDiscShowcase({renderer,camera,organizer,rig:rigAnchor,paper:resumePaper,environment:envTex,
+        showcase=createDiscShowcase({renderer,preparePrograms,camera,organizer,rig:rigAnchor,paper:resumePaper,environment:envTex,
           xrayShell:xrayShellMat,xrayBack:xrayWireBackMat,pulseRange:xrayUniforms.uPulseRange.value,
           onPulse(x,y,point,index){
             if(point) pulseScanner(x,y,point,index);
@@ -6693,7 +6694,7 @@
         'clearcoatMap','clearcoatNormalMap','clearcoatRoughnessMap'];
       // Submit the actual variants (including lines, snow and glow), then
       // upload textures while the driver links them. Drawing straight after
-      // compile() would block on the first program's uniform lookup.
+      // Wait for the links before asking for uniforms in the first draw.
       const parallel=renderer.extensions.has('KHR_parallel_shader_compile');
       const linkJobs=[],uploadJobs=[];
       // This sheet is invisible during the build. Prepare a separate draw
@@ -6704,7 +6705,7 @@
         const previous=renderer.getRenderTarget();
         try{
           renderer.setRenderTarget(target);
-          const ready=renderer.compileAsync(group,lens,lighting);
+          const ready=preparePrograms(group,lens,lighting);
           linking++;
           ready.then(()=>linking--,()=>linking--);
         }finally{renderer.setRenderTarget(previous);}

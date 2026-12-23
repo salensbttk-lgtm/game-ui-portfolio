@@ -160,6 +160,9 @@ export function createCrtFocus({ camera, display, homeView, onMode }) {
     display.setPose(smooth(progress,handoffStart,1),phase==='open',bezel,fittedGlass);
   }
 
+  // The loader uploads the finished canvas before the first camera tick.
+  // Record its revision now to avoid sending the same atlas again at reveal.
+  display.ready.then(updateTexture, () => {}); // startup handles failure
   function updateTexture() {
     if (revision === display.revision) return;
     revision = display.revision;

@@ -1,6 +1,45 @@
 import * as T from 'three';
 import { DISC_GALLERY_FOV, ease, galleryDistance, wrapIndex, hoverWobble } from './disc-tray/gallery-layout.js';
 
+// Three r164 compileAsync polls every material immediately, even when
+// multiple materials use the same program. A WebKit status read can wait
+// behind texture uploads. Link in batches, then check older programs in
+// submission order, with one shared frame budget for the home page and tray.
+export function createProgramQueue(renderer){
+  const pending=[];
+  let frame=0;
+  let tail=Promise.resolve();
+  function check(){
+    frame=0;
+    const now=performance.now();
+    for(let n=0; n<5 && pending.length && performance.now()-now<1.5; n++){
+      const job=pending[0];
+      if(now<job.after)break;
+      const program=job.programs[job.index];
+      if(renderer.info.programs.includes(program)){
+        if(!program.isReady())break;
+        // Three caches both uniforms and vertex attributes on this call.
+        // Pay this once per program, before its first visible draw.
+        program.getUniforms();
+      }
+      if(++job.index===job.programs.length){pending.shift();job.resolve();}
+    }
+    if(pending.length)frame=requestAnimationFrame(check);
+  }
+  return (group,camera,lighting)=>{
+    if(!renderer.extensions.has('KHR_parallel_shader_compile'))
+      return renderer.compileAsync(group,camera,lighting);
+    const list=renderer.info.programs, first=list.length;
+    renderer.compile(group,camera,lighting);
+    // A later sample can reuse an earlier program that's still linking.
+    if(first===list.length)return tail;
+    const programs=list.slice(first);
+    tail=new Promise(resolve=>pending.push({programs,index:0,after:performance.now()+80,resolve}));
+    if(!frame)frame=requestAnimationFrame(check);
+    return tail;
+  };
+}
+
 // Camera-space metres. The lens looks horizontally down -Z.
 const baseRadius=7.5, frontDepth=5.5, discDiameter=1.18;
 const duration = .88;
@@ -192,12 +231,12 @@ function buildScan(rig, albums, paper) {
     }
     renderer.render(scene,camera);
   }
-  function warm(renderer,camera,enqueue){
+  function warm(preparePrograms,camera,enqueue,drawCut){
     const sample=pairs[0]?.shell;
     if(!sample)return;
     const depthSample=new T.Mesh(sample.geometry,depth);
     scene.add(depthSample);
-    const ready=renderer.compileAsync(scene,camera);
+    const ready=preparePrograms(scene,camera);
     scene.remove(depthSample);
     // Submit only a few clipping variants per frame. Keep the same light
     // environment and geometry as the live rig without changing its materials.
@@ -206,7 +245,8 @@ function buildScan(rig, albums, paper) {
       const samples=new T.Group();
       for(const {mesh,base} of solids.slice(first,first+6))
         samples.add(new T.Mesh(mesh.geometry,clipped(base)));
-      jobs.push(enqueue(()=>renderer.compileAsync(samples,camera,rig.parent)));
+      const linked=enqueue(()=>preparePrograms(samples,camera,rig.parent));
+      jobs.push(linked.then(()=>enqueue(()=>drawCut(samples))));
     }
     return Promise.all(jobs);
   }
@@ -780,7 +820,7 @@ export const DISC_COPY=[
     m1:'05 / 05 · 星月每日充值界面', m2:'滚动或滑动切换光盘 · 点击光盘打开' }
 ];
 
-export function createDiscShowcase({renderer,camera,organizer,rig,paper,environment,xrayShell,xrayBack,pulseRange,onPulse,beamUV,beamWidth,stage,canvas,hud,slot,onSeat,onMode,onRestore,onInsertStart=()=>{},onProject}) {
+export function createDiscShowcase({renderer,preparePrograms,camera,organizer,rig,paper,environment,xrayShell,xrayBack,pulseRange,onPulse,beamUV,beamWidth,stage,canvas,hud,slot,onSeat,onMode,onRestore,onInsertStart=()=>{},onProject}) {
   queueOutlines(rig,paper);
   const {albums,slots,body}=organizer, scene=new T.Scene();
   const lens=new T.PerspectiveCamera(DISC_GALLERY_FOV,1,camera.near,camera.far);
@@ -896,7 +936,7 @@ export function createDiscShowcase({renderer,camera,organizer,rig,paper,environm
     for(let first=0;first<group.children.length;first+=4){
       const batch=new T.Group();
       for(const mesh of group.children.slice(first,first+4))batch.add(mesh.clone(false));
-      jobs.push(enqueue(()=>renderer.compileAsync(batch,view,lighting)));
+      jobs.push(enqueue(()=>preparePrograms(batch,view,lighting)));
     }
     return Promise.all(jobs);
   }
@@ -920,13 +960,53 @@ export function createDiscShowcase({renderer,camera,organizer,rig,paper,environm
       instance.setMatrixAt(0,matrix.identity());group.add(instance);
     }
     const release=()=>{for(const sample of group.children)if(sample.isInstancedMesh)sample.dispose();};
+    // Rendering the outline alone leaves the solid cutaway programs cold.
+    // Draw shallow copies under the same lights as the rig. Never swap
+    // materials on the visible model or advance the actual gallery clock.
+    const lightScene=new T.Scene(), home=rig.parent;
+    lightScene.environment=home.environment;
+    lightScene.environmentIntensity=home.environmentIntensity;
+    home.traverseVisible(node=>{if(node.isLight)lightScene.add(node.clone(false));});
+    const preview=new T.WebGLRenderTarget(4,4,{colorSpace:renderer.outputColorSpace});
+    preview.isXRRenderTarget=true;
+    function drawCut(batch){
+      if(mode!=='home')return;
+      for(const item of batch.children)item.frustumCulled=false;
+      lightScene.add(batch);
+      const previous=renderer.getRenderTarget();
+      try{
+        renderer.setRenderTarget(preview);
+        renderer.clear();
+        renderer.render(lightScene,camera);
+      }finally{
+        renderer.setRenderTarget(previous);
+        lightScene.remove(batch);
+      }
+    }
     try {
-      const scanReady=scan.warm(renderer,camera,enqueue);
+      const scanReady=scan.warm(preparePrograms,camera,enqueue,drawCut);
       const albumReady=compileBatches(group,lens,scene);
-      whenIdle(warmInsertion);
-      await Promise.all([scanReady,albumReady]);
+      // The case uses a solid wireframe mesh in the scanner, unlike the
+      // line segments around the sleeves on the home screen.
+      const scanner=new T.Scene();
+      const backSample=new T.Mesh(group.children[0].geometry,xrayBack);
+      backSample.frustumCulled=false;
+      scanner.add(backSample);
+      const scannerReady=enqueue(()=>preparePrograms(scanner,lens));
+      await Promise.all([scanReady,albumReady,scannerReady]);
+      if(mode==='home'){
+        const previous=renderer.getRenderTarget();
+        try{
+          renderer.setRenderTarget(preview);
+          renderer.clear();
+          renderer.render(scanner,lens);
+        }finally{renderer.setRenderTarget(previous);}
+      }
     }catch(error){
       release();console.warn('Gallery warm-up skipped',error);return;
+    }finally{
+      preview.dispose();
+      whenIdle(warmInsertion);
     }
     // Metal can defer vertex-buffer upload and pipeline creation until an actual draw.
     // Exercise the scan and one representative case in a tiny display-format target.
