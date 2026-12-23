@@ -780,7 +780,22 @@ html.mobile-lite #mobile-archive {
   transform: translateY(0);
 }
 
+.ma-resume-hint {
+  position: absolute;
+  z-index: 2;
+  left: 16px;
+  top: max(17px, calc(env(safe-area-inset-top) + 8px));
+  max-width: calc(100% - 138px);
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #c0ff04;
+  background: #07080a;
+  border: 1px solid rgba(192, 255, 4, .44);
+}
+.ma-resume-hint[hidden] { display: none; }
+.ma-resume-scroll img:not([src]) { visibility: hidden; }
 .ma-resume-scroll img {
+  aspect-ratio: 1447 / 2048;
   width: 100%;
   max-width: 680px;
   height: auto;

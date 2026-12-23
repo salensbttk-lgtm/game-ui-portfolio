@@ -13,6 +13,104 @@
     63,31,55,23,61,29,53,21,
   ];
 
+  // Keep both transfers off screen. Some WebKit versions paint a partially
+  // downloaded baseline JPEG even when its final height is already known.
+  function createResumeReader(modal) {
+    let page = modal.querySelector('#ma-resume-img');
+    const status = modal.querySelector('[role="status"]');
+    const retry = modal.querySelector('[data-resume-retry]');
+    const previewURL = './mobile-thumbs/resume-preview.webp?v=20261223';
+    const originalURL = './resume-a4.jpg?v=20261222-qinrui';
+    let quality = 0, preview, opening, needsRetry = false;
+    let resolvePaint;
+    const painted = new Promise(resolve => { resolvePaint = resolve; });
+
+    async function load(url, level, priority, timeout) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeout);
+      let src;
+      try {
+        const response = await fetch(url, {priority, signal:controller.signal});
+        if (response.status !== 200) return false;
+        const file = await response.blob();
+        // A server can also end a chunked response early with status 200.
+        if (level === 2) {
+          const end = new Uint8Array(await file.slice(-2).arrayBuffer());
+          if (end[0] !== 255 || end[1] !== 217) return false;
+        }
+        if (quality >= level) return true;
+        const image = new Image();
+        image.alt = page.alt;
+        image.id = page.id;
+        image.decoding = 'async';
+        src = URL.createObjectURL(file);
+        image.src = src;
+        await image.decode();
+        if (!image.naturalWidth || !image.naturalHeight) return false;
+        if (quality < level) {
+          const previous = page;
+          previous.replaceWith(image);
+          page = image;
+          quality = level;
+          src = null;
+          if (previous.src.startsWith('blob:')) URL.revokeObjectURL(previous.src);
+          status.hidden = true;
+          resolvePaint();
+        }
+        return true;
+      } catch {
+        return false;
+      } finally {
+        clearTimeout(timer);
+        if (src) URL.revokeObjectURL(src);
+      }
+    }
+
+    function prepare(idle = false) {
+      if (quality) return Promise.resolve(true);
+      if (!preview) {
+        preview = load(previewURL, 1, idle ? 'low' : 'high', 5500)
+          .finally(() => { preview = null; });
+      }
+      return preview;
+    }
+    async function read() {
+      retry.hidden = true;
+      const hint = setTimeout(() => { if (!quality) status.hidden = false; }, 520);
+      const low = prepare();
+      // Give the small copy a head start on slow links, but never let a
+      // missing preview block the original.
+      await Promise.race([low, new Promise(done => setTimeout(done, 850))]);
+      let ok = false;
+      for (let attempt = 0; attempt < 2 && !ok; attempt++) {
+        if (attempt) await new Promise(done => setTimeout(done, 420));
+        const refresh = needsRetry || attempt ? '&r=' + Date.now() : '';
+        ok = await load(originalURL + refresh, 2, 'high', 12000);
+        if (!ok && !quality) prepare();
+      }
+      clearTimeout(hint);
+      needsRetry = !ok;
+      status.hidden = true;
+      if (!ok) {
+        retry.textContent = quality ? '重试高清图' : '重新加载简历';
+        retry.hidden = false;
+        resolvePaint();
+      }
+    }
+    function open() {
+      if (!opening && quality < 2) opening = read().finally(() => { opening = null; });
+    }
+    retry.addEventListener('click', open);
+    window.__stageReady?.then(() => {
+      const warm = () => {
+        if (!document.hidden && !navigator.connection?.saveData && !document.querySelector('.ma-overlay.is-open')) prepare(true);
+      };
+      if (window.requestIdleCallback) requestIdleCallback(warm, {timeout:1800});
+      else setTimeout(warm, 450);
+    });
+    return {open, painted};
+  }
+
   const DISCS = [
     {
       num: '01',
@@ -354,6 +452,8 @@
       <!-- OVERLAY 3: Mobile Fullscreen Resume Reader -->
       <section class="ma-overlay" id="ma-resume-modal" aria-label="个人简历" aria-hidden="true">
         ${CLOSE_BTN_HTML('ma-resume-close', '关闭简历')}
+        <span class="ma-resume-hint" role="status" hidden>简历加载中…</span>
+        <button class="ma-resume-hint" type="button" data-resume-retry hidden>重新加载简历</button>
         <div class="ma-resume-scroll">
           <img id="ma-resume-img" alt="秦瑞 个人简历" decoding="async">
         </div>
@@ -420,7 +520,7 @@
     const galleryEl = document.getElementById('ma-disc-gallery');
     const crtEl = document.getElementById('ma-crt-overlay');
     const resumeEl = document.getElementById('ma-resume-modal');
-    const resumeImg = document.getElementById('ma-resume-img');
+    const resume = createResumeReader(resumeEl);
 
     let activeOverlay = null;
     let galleryRaf = 0;
@@ -432,9 +532,7 @@
         ov.setAttribute('aria-hidden', show ? 'false' : 'true');
       });
       activeOverlay = el;
-      if (el === resumeEl && !resumeImg.src) {
-        resumeImg.src = './resume-a4.jpg?v=20261222-qinrui';
-      }
+      if (el === resumeEl) resume.open();
       if (el === galleryEl) kickGallery();
       else if (galleryRaf) { cancelAnimationFrame(galleryRaf); galleryRaf = 0; }
     }
@@ -663,9 +761,8 @@
     const html = document.documentElement;
     if (html.hasAttribute('data-mobile-return')) {
       try { sessionStorage.removeItem(HANDOFF_KEY); } catch {}
-      const target = activeOverlay === resumeEl ? resumeImg :
-        activeOverlay === galleryEl ? slides[currentDisc].querySelector('img') : stageImg;
-      const paint = target?.decode?.().catch(() => {});
+      const target = activeOverlay === galleryEl ? slides[currentDisc].querySelector('img') : stageImg;
+      const paint = activeOverlay === resumeEl ? resume.painted : target?.decode?.().catch(() => {});
       Promise.race([paint, new Promise(done => setTimeout(done, 2200))]).then(() => {
         bayerCurtain.run('reveal', 340);
         delete html.dataset.mobileReturn;

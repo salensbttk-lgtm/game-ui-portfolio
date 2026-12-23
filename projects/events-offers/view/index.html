@@ -3,8 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="preload" data-cover as="image" fetchpriority="high" href="../media/hero-hongyun-portrait.webp" media="(max-width: 760px) and (orientation: portrait)"><link rel="preload" data-cover as="image" fetchpriority="high" href="../media/hero-hongyun-wide.webp" media="not all and (max-width: 760px) and (orientation: portrait)">
-  <script src="../../../cursors/mobile-perf.js?v=20261222-r4"></script>
+  <link data-cover as="image" fetchpriority="high" href="../media/hero-hongyun-portrait.webp" media="(max-width: 760px) and (orientation: portrait)"><link data-cover as="image" fetchpriority="high" href="../media/hero-hongyun-wide.webp" media="not all and (max-width: 760px) and (orientation: portrait)"><script>
+          {
+            const viewport = window.frameElement?.hasAttribute('data-staged') ? parent : window;
+            for (const link of document.querySelectorAll('link[data-cover]')) {
+              if (viewport.matchMedia(link.media).matches) link.rel = 'preload';
+            }
+          }
+        </script>
+  <script src="../../../cursors/mobile-perf.js?v=20261223-r5"></script>
     <style>
       html[data-chapter-cover]::before {
         content:""; position:fixed; inset:0; z-index:10000; pointer-events:none;
@@ -34,7 +41,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../shared/fonts/source-han-sans-sc/2.005R/font.css" >
   <title>DISC 04 · 商业化活动设计 | EVENTS &amp; OFFERS</title>
-  <script type="module" crossorigin src="./assets/index-CwdxV3Ra.js"></script>
+  <script type="module" crossorigin src="./assets/index-BJRprmXE.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-BqLuGN5r.css">
 
   <link rel="stylesheet" href="../../shared/fonts/source-han-sans-sc/2.005R/page.css?v=1">

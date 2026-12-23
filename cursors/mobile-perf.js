@@ -168,15 +168,25 @@
     html.mobile-perf .mp-hero-bleed {
       display: none !important;
     }
+    html.mobile-perf { --detail-smoke: url('../media/mobile-smoke-bg.png?v=20261223'); }
+    @media (orientation:landscape) {
+      html.mobile-perf { --detail-smoke: url('../media/mobile-smoke-bg-wide.png?v=20261223'); }
+    }
+    @media (min-width:600px) and (min-height:600px) {
+      html.mobile-perf { --detail-smoke: url('../media/mobile-smoke-bg-tablet.png?v=20261223'); }
+    }
+    @media (min-width:600px) and (min-height:600px) and (orientation:landscape) {
+      html.mobile-perf { --detail-smoke: url('../media/mobile-smoke-bg-tablet-wide.png?v=20261223'); }
+    }
     html.mobile-perf body,
     html.mobile-perf .mp-detail {
       background-color: #07080A !important;
-      background-image: url('../media/mobile-smoke-bg.png?v=20261222-s2') !important;
+      background-image: var(--detail-smoke) !important;
       background-position: center center !important;
       background-size: cover !important;
       background-repeat: no-repeat !important;
       background-attachment: fixed !important;
-      image-rendering: pixelated;
+      image-rendering: auto;
     }
     html.mobile-perf .mp-detail img,
     html.mobile-perf .mp-detail picture {

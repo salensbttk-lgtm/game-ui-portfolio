@@ -3,7 +3,7 @@ import {bootFilmFrame} from './boot-film.js';
 const filmUrl = new URL('./media/crt-start-v2-30.mp4', import.meta.url);
 const destinations = new Set(['close', 'home', 'resume', 'select', 'next']);
 
-const BUILD_TAG = '20261222-cursor-wipe';
+const BUILD_TAG = '20261223-chapter';
 const PROJECT_REGISTRY = {
   1: {
     title: 'MOON CHASE · 嫦娥 · 金秋追月',
@@ -125,7 +125,36 @@ export function createAzureProject(dialog, {onExit, onDiscChange}) {
     }, {once: true});
   }
 
-  function loadDetail(state, {keepPrevious = false} = {}) {
+  function newFrame(project, wipe) {
+    const frame = document.createElement('iframe');
+    frame.title = project.title;
+    frame.inert = true;
+    if (wipe) frame.dataset.chapterWipe = '';
+    frame.src = project.url.href;
+    return frame;
+  }
+
+  function markReady(state) {
+    clearTimeout(state.loadDeadline);
+    state.ready = true;
+    state.frame.dataset.ready = '';
+    reveal(state);
+  }
+
+  // A confirmed bounce or click may prepare ONE destination. Until the
+  // existing wipe commits, only the outgoing frame can issue navigation.
+  function stageNext(state) {
+    if (!state.entered || state.staged || reducedMotion.matches) return;
+    const discNumber = nextDiscNumber(state.discNumber);
+    const project = PROJECT_REGISTRY[discNumber];
+    if (!project?.waitForReady) return;
+    const frame = newFrame(project, true);
+    frame.dataset.staged = '';
+    state.staged = {discNumber, frame};
+    frameHost.append(frame);
+  }
+
+  function loadDetail(state, {keepPrevious = false, staged = null} = {}) {
     if (!keepPrevious) {
       state.prevFrame?.remove();
       state.prevFrame = null;
@@ -135,17 +164,14 @@ export function createAzureProject(dialog, {onExit, onDiscChange}) {
       state.prevFrame = state.frame;
       state.prevFrame.inert = true;
     }
-    const frame = document.createElement('iframe');
-    frame.title = state.project.title;
-    frame.inert = true;
-    // Only a next-disc swap inherits the wipe. Opening a disc directly keeps
-    // its existing boot sequence, including the CRT film and reduced motion.
-    if (state.chapterWipe) frame.dataset.chapterWipe = '';
-    frame.src = state.project.url.href;
-    state.frame = frame;
     state.ready = false;
-    bindStandaloneFallback(state, frame);
-    frameHost.append(frame);
+    state.frame = staged?.frame ?? newFrame(state.project, state.chapterWipe);
+    bindStandaloneFallback(state, state.frame);
+    if (staged) {
+      state.frame.removeAttribute('data-staged');
+    } else {
+      frameHost.append(state.frame);
+    }
     // Keep the status overlay hidden during fast local loads; only show on genuine timeout.
     status.hidden = true;
     copy.textContent = '';
@@ -235,7 +261,10 @@ export function createAzureProject(dialog, {onExit, onDiscChange}) {
     dialog.dataset.phase = 'detail';
     status.hidden = true;
     onDiscChange?.(discNumber);
-    loadDetail(state, {keepPrevious: true});
+    const staged = state.chapterWipe && prev.staged?.discNumber === discNumber ? prev.staged : null;
+    if (!staged) prev.staged?.frame.remove();
+    prev.staged = null;
+    loadDetail(state, {keepPrevious:true, staged});
   }
 
   function advanceNext() {
@@ -265,6 +294,7 @@ export function createAzureProject(dialog, {onExit, onDiscChange}) {
     if (!active) return;
     const state = active;
     active = null;
+    state.staged?.frame.remove();
     state.stopFilm?.();
     clearTimeout(state.loadDeadline);
     state.prevFrame?.remove();
@@ -294,13 +324,12 @@ export function createAzureProject(dialog, {onExit, onDiscChange}) {
   });
   window.addEventListener('message', event => {
     const state = active;
-    if (!state || event.origin !== state.project.url.origin || event.source !== state.frame?.contentWindow
-        || event.data?.channel !== 'azure-gift') return;
-    if (event.data.type === 'ready') {
-      clearTimeout(state.loadDeadline);
-      state.ready = true;
-      state.frame.dataset.ready = '';
-      reveal(state);
+    if (!state || event.origin !== state.project.url.origin || event.data?.channel !== 'azure-gift') return;
+    if (event.source !== state.frame?.contentWindow) return;
+    if (event.data.type === 'prepare-next') {
+      stageNext(state);
+    } else if (event.data.type === 'ready') {
+      markReady(state);
     } else if (event.data.type === 'exit' && destinations.has(event.data.destination)) {
       if (event.data.destination === 'next') advanceNext();
       else if (event.data.destination === 'home') state.homeRequested = true;
