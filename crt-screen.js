@@ -717,35 +717,57 @@ const DISSOLVE_STEPS = 16;
 
 // Downsample the centre crop before quantizing. One readback per cover,
 // at 256 × 205 cells, never from the live monitor or the full-size image.
-function makeCover(image, slot, label) {
-  const w = Math.ceil(WIDTH/DOT), h = Math.ceil(HEIGHT/DOT);
-  const cells = makeCanvas(w,h);
-  const sample = cells.getContext('2d', {willReadFrequently:true});
-  const scale = Math.max(WIDTH/image.naturalWidth,HEIGHT/image.naturalHeight);
-  const sw = WIDTH/scale, sh = HEIGHT/scale;
-  sample.imageSmoothingQuality = 'high';
+async function previewCells(src){
+  const image=new Image();
+  image.decoding='async';image.fetchPriority='low';image.src=src;
+  await image.decode();
+  // Scale the decoded HTML image exactly as the original monitor did. Some
+  // WebKit builds yield a transparent frame for a bitmap made from a WebP.
+  const w=Math.ceil(WIDTH/DOT), h=Math.ceil(HEIGHT/DOT);
+  const cells=makeCanvas(w,h);
+  const sample=cells.getContext('2d',{willReadFrequently:true});
+  const scale=Math.max(WIDTH/image.naturalWidth,HEIGHT/image.naturalHeight);
+  const sw=WIDTH/scale, sh=HEIGHT/scale;
+  sample.imageSmoothingQuality='high';
   sample.drawImage(image,(image.naturalWidth-sw)/2,(image.naturalHeight-sh)/2,sw,sh,0,0,w,h);
-  const pixels = sample.getImageData(0,0,w,h);
-  const rgb = pixels.data;
-  // Meter the crop once. Reserve more headroom for bright covers, using
-  // the same threshold for all three channels to keep neutral tones neutral.
-  let sum = 0;
-  for (let p=0; p<rgb.length; p+=4) sum += .213*rgb[p]+.715*rgb[p+1]+.072*rgb[p+2];
-  const exposure = clamp((sum/(w*h)-105)/90,0,1);
-  const peak = 193 - 34*exposure;
-  const levels = 8;
-  const palette = new Uint8Array(levels+1);
-  for (let i=0; i<=levels; i++) {
-    const x = i/levels;
-    palette[i] = Math.round(peak*x**(1+.10*exposure));
+
+  // Transfer just the small crop. Readback, exposure and dithering run
+  // away from the live 3D loop. Reuse the crop if workers are unavailable.
+  let pixels;
+  if(window.Worker && window.OffscreenCanvas && window.createImageBitmap){
+    pixels=await new Promise(resolve=>{
+      let worker, timer, settled=false;
+      function done(value){
+        if(settled)return;
+        settled=true;
+        clearTimeout(timer);
+        worker?.terminate();
+        resolve(value);
+      }
+      try{
+        worker=new Worker(new URL('./disc-tray/preview-worker.js?v=20261223-r6',import.meta.url),{type:'module'});
+        worker.onmessage=event=>done(event.data);
+        worker.onerror=event=>{event.preventDefault();done(null);};
+        worker.onmessageerror=()=>done(null);
+        timer=setTimeout(()=>done(null),1000);
+        createImageBitmap(cells).then(bitmap=>{
+          if(settled)return bitmap.close();
+          try{worker.postMessage({image:bitmap,bayer:BAYER8},[bitmap]);}
+          catch{bitmap.close();done(null);}
+        },()=>done(null));
+      }catch{done(null);}
+    });
   }
-  for (let y=0,p=0; y<h; y++) {
-    for (let x=0; x<w; x++,p+=4) {
-      const threshold = (BAYER8[(y&7)*8+(x&7)]+.5)/64;
-      for (let c=p; c<p+3; c++) rgb[c] = palette[Math.floor(rgb[c]*levels/255+threshold)];
-    }
+  if(!pixels){
+    const {quantize}=await import('./disc-tray/preview-worker.js?v=20261223-r6');
+    pixels=quantize(sample.getImageData(0,0,w,h),BAYER8);
   }
   sample.putImageData(pixels,0,0);
+  return cells;
+}
+
+function makeCover(cells, slot, label) {
+  const {width:w,height:h}=cells;
   const cover = makeCanvas(WIDTH,HEIGHT);
   const ctx = cover.getContext('2d');
   ctx.imageSmoothingEnabled = false;
@@ -843,23 +865,22 @@ function createMonitorPreviews(canvas, menu, labels, glass, motion, pixelReady, 
 
   function load(slot) {
     if (covers.has(slot)) return covers.get(slot);
-    const image = new Image();
-    image.decoding = 'async';
-    image.fetchPriority = 'low';
-    image.src = new URL(COVER_URLS[slot],import.meta.url).href;
-    const job = Promise.all([image.decode(),pixelReady])
-      .then(() => makeCover(image,slot,labels[slot]))
+    const src = new URL(COVER_URLS[slot],import.meta.url).href;
+    const job = Promise.all([previewCells(src),pixelReady])
+      .then(([cells]) => makeCover(cells,slot,labels[slot]))
       .catch(() => { covers.delete(slot); return menu; });
     covers.set(slot,job);
     return job;
   }
 
-  function warm(slot = 0) {
+  function warm(schedule = idle, slot = 0) {
     if (slot >= COVER_URLS.length) return;
-    idle(() => {
+    // Check home interaction again for each speculative cover. An explicit
+    // hover still goes through select() immediately and shares this cache.
+    schedule(() => {
       if (slot === 0 && !motion.matches) noise ??= createChannelNoise();
-      load(slot).then(() => warm(slot+1));
-    });
+      return load(slot).then(() => warm(schedule,slot+1));
+    }, slot === 0 ? 450 : 100);
   }
 
   // The cached menu and covers hold only the signal. Apply the same

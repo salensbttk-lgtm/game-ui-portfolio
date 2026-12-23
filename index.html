@@ -22,12 +22,12 @@
             setTimeout(() => delete root.dataset.mobileReturn, 5000);
           }
         }
-        window.__mobileStage = './mobile-thumbs/stage-hero-hd.webp';
+        window.__mobileStage = './mobile-thumbs/stage-hero-hd.webp?v=20261223-r6b';
         const stage = new Image();
         stage.fetchPriority = (p.get('resume') === '1' || location.hash === '#resume') ? 'low' : 'high';
         stage.src = window.__mobileStage;
         window.__stageReady = stage.decode().catch(() => {
-          window.__mobileStage = './mobile-thumbs/stage-hero-wide.jpg?v=20261222-s2';
+          window.__mobileStage = './mobile-thumbs/stage-hero-wide.jpg?v=20261223-r6b';
           stage.src = window.__mobileStage;
           return stage.decode().catch(() => {});
         });
@@ -157,6 +157,8 @@
       --ice: #f4f7f8; --acid: hsl(var(--archive-green-hs) var(--hud-green-lightness));
       --inset: clamp(22px, 4.2vw, 76px);
       position: absolute; inset: 0; z-index: 17; pointer-events: none;
+      /* The real heading and guide bound the unused vertical space on the left. */
+      display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: start;
       color: var(--ice); font: inherit;
       font-variant-numeric: tabular-nums; letter-spacing: 0;
       text-shadow: 0 0 10px rgba(255, 255, 255, 0.42);
@@ -164,8 +166,9 @@
     }
     #stage.archive-off :is(#archive-hud,#hud-layer),
     #stage.archive-reading :is(#archive-hud,#hud-layer) { opacity: 0; }
-    .archive-heading, .archive-telemetry, .disc-index, .archive-guide, .valley-widget { position: absolute; }
-    .archive-heading { top: clamp(23px,5vh,60px); left: var(--inset); }
+    .archive-telemetry, .valley-widget { position: absolute; }
+    .archive-heading, .disc-index, .archive-guide { margin-left: var(--inset); }
+    .archive-heading { margin-top: clamp(23px,5vh,60px); }
     .archive-heading h1 {
       font: 900 clamp(26px,3.1vw,52px)/.99 var(--ui-font);
       letter-spacing: .025em; color: #ffffff;
@@ -175,9 +178,11 @@
     .archive-heading .description { font-size: 13px; line-height: 16px; color: #f4f7f8; }
     .disc-index {
       --row: 30px;
-      top: max(142px, calc(26% - var(--row)/2));
-      bottom: max(70px, calc(14% - var(--row)/2));
-      left: var(--inset);
+      /* Retain the existing row spacing, centering the whole rail in the middle track. */
+      --rail-start: max(142px, calc(26vh - var(--row)/2));
+      --rail-end: max(70px, calc(14vh - var(--row)/2));
+      position: relative; align-self: center;
+      height: max(calc(5 * var(--row)), calc(100vh - var(--rail-start) - var(--rail-end)));
       display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
       pointer-events: none; isolation: isolate;
     }
@@ -212,7 +217,7 @@
     #hud-target { color: var(--acid); margin-top: 6px; }
     #rig-status:empty { display: none; }
     #stage.bayer-open .archive-telemetry { visibility: hidden; }
-    .archive-guide { left: var(--inset); bottom: max(25px,4.8vh); font-size: 13px; letter-spacing: 0; }
+    .archive-guide { margin-bottom: max(25px,4.8vh); font-size: 13px; letter-spacing: 0; }
     .archive-progress { display: flex; gap: 9px; align-items: center; margin-top: 6px; }
     .progress-bars { display: flex; gap: 3px; }
     .progress-bars i { display: block; width: 13px; height: 3px; background: #dbedee57; }
@@ -240,14 +245,14 @@
       .disc-index .disc-name { display: none; }
     }
     @media (min-width: 601px) and (max-width: 760px) {
-      .archive-guide { max-width: 175px; bottom: max(12px,3.2vh); font-size: 11px; line-height: 1.35; }
+      .archive-guide { max-width: 175px; margin-bottom: max(12px,3.2vh); font-size: 11px; line-height: 1.35; }
     }
     @media (max-width: 600px) {
       #archive-hud { --inset: 16px; }
-      .archive-heading { top: 22px; }
-      .disc-index { bottom: max(134px,calc(14% - var(--row)/2)); }
+      .archive-heading { margin-top: 22px; }
+      .disc-index { --rail-end: max(134px,calc(14vh - var(--row)/2)); }
       .archive-telemetry { top: 66px; }
-      .archive-guide { bottom: 73px; max-width: 144px; }
+      .archive-guide { margin-bottom: 73px; max-width: 144px; }
       .valley-widget {
         right: 16px; bottom: 71px; width: clamp(132px,43vw,220px); height: clamp(85px,15vh,125px);
         font-size: clamp(9px,2.7vw,11px);
@@ -264,17 +269,18 @@
       }
     }
     @media (max-height: 460px) {
-      .archive-heading { top: 12px; }
+      .archive-heading { margin-top: 12px; }
       .archive-heading h1 { font-size: 24px; }
       .archive-heading .expedition { margin: 4px 0; }
-      .disc-index { --row: 20px; top: max(102px,24%); bottom: max(72px,14%); }
+      .disc-index { --row: 20px; --rail-start: max(102px,24vh); --rail-end: max(72px,14vh); }
       .valley-widget { height: 86px; width: clamp(132px,24vw,205px); font-size: 10px; }
-      .archive-guide,.valley-widget { bottom: 12px; }
+      .archive-guide { margin-bottom: 12px; }
+      .valley-widget { bottom: 12px; }
     }
     @media (max-width: 500px) and (max-height: 460px) {
-      .archive-guide,.valley-widget { bottom: 70px; }
-      .archive-guide { font-size: 10px; line-height: 1.25; }
-      .disc-index { --row: clamp(14px,calc((100vh - 220px)/6),20px); bottom: 118px; }
+      .valley-widget { bottom: 70px; }
+      .archive-guide { margin-bottom: 70px; font-size: 10px; line-height: 1.25; }
+      .disc-index { --row: clamp(14px,calc((100vh - 220px)/6),20px); --rail-end: 118px; }
     }
 
     /* Minimal Control Drawer */
@@ -782,7 +788,7 @@
     }
     #startup-loader[data-slow]::before {
       content:''; position:absolute; inset:0; z-index:1; pointer-events:none;
-      background:center / cover no-repeat url('./mobile-thumbs/stage-hero-hd.webp');
+      background:center / cover no-repeat url('./mobile-thumbs/stage-hero-hd.webp?v=20261223-r6b');
       opacity:.21; transform:translateZ(0);
     }
     #startup-loader[data-slow] #startup-smoke-canvas { z-index:0; }
@@ -2761,9 +2767,9 @@
     ] = await Promise.all([
       import('three'),
       import('three/addons/loaders/GLTFLoader.js'),
-      import('./disc-showcase.js?v=20261222-r11'),
+      import('./disc-showcase.js?v=20261223-r6'),
       import('./projects/azure-gift/launcher.js?v=20261223-chapter'),
-      import('./crt-screen.js?v=20261222-r6'),
+      import('./crt-screen.js?v=20261223-r6'),
       import('./crt-focus.js?v=20261222-r6'),
       import('./disc-tray/album.js?v=20261222-r11'),
       import('./disc-tray/organizer.js?v=20261222-r11'),
@@ -2809,6 +2815,9 @@
       antialias: false,
       powerPreference: 'high-performance'
     });
+    // Avoid three synchronous driver log reads per program on first draw.
+    // Use ?shaderDebug=1 when validating new materials.
+    renderer.debug.checkShaderErrors=new URLSearchParams(location.search).has('shaderDebug');
     // Cap DPR at 1.25 and total pixel budget at ~2.1M px so 4K/5K displays stay silky smooth under the 2.5px dither grid
     function computeRenderDpr(w, h) {
       const base = Math.min(window.devicePixelRatio || 1, 1.25);
@@ -3884,14 +3893,28 @@
     const touchHome = () => { lastHomeInput = performance.now(); };
     for(const name of ['pointerdown','pointerup','pointermove','wheel'])
       window.addEventListener(name,touchHome,{passive:true});
+    let lastPreviewJob = -Infinity, previewBusy = false;
     function idleAtHome(fn, delay = 90) {
-      function run() {
+      async function run() {
         if(document.hidden || isDragging || showcase?.active || readerActive() || crtFocus.active ||
+            resumePaper?.phase==='waiting' || resumePaper?.phase==='in' ||
             performance.now()-lastHomeInput < 350) {
           setTimeout(run,350);
           return;
         }
-        fn();
+        // Do not start the full-screen CRT pass and a thumbnail together
+        // when their idle timers resume after the same pointer gesture.
+        if(previewBusy || performance.now()-lastPreviewJob < 100){
+          setTimeout(run,110);
+          return;
+        }
+        previewBusy=true;
+        try { await fn(); }
+        catch (error) { console.warn('Optional CRT preparation skipped',error); }
+        finally {
+          lastPreviewJob=performance.now();
+          previewBusy=false;
+        }
       }
       setTimeout(() => {
         if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1200});
@@ -4129,15 +4152,21 @@
         }
         // All children have been cleanly re-parented under rigAnchor pivots
         rigAnchor.remove(root);
+        applyPreset(rigAnchor, savedLayout.all);
+        rigParts.all.defaults = snapshotTransform(rigAnchor);
+        rigAnchor.updateMatrixWorld(true);
+        floatRig=createFloatRig(rigParts,slotHover,document.getElementById('float-network'));
+
+        // Measure the original monitor first so removing the bezel stickers
+        // leaves the saved pivot, float motion and scanner anchors unchanged.
+        for (const name of ['贴纸_07_滚动鼠标_独立箭头牌', '贴纸_09_SOUND_独立弧面']) {
+          floatRig.monitor.getObjectByName(name)?.removeFromParent();
+        }
         const retained=gpuResources(rigAnchor);
         for(const item of imported)if(!retained.has(item))item.dispose();
         // Only the per-case material clones are rendered. Geometry and maps remain shared.
         for(const item of gpuResources(albumResources.trayTemplate))if(!retained.has(item))item.dispose();
 
-        applyPreset(rigAnchor, savedLayout.all);
-        rigParts.all.defaults = snapshotTransform(rigAnchor);
-        rigAnchor.updateMatrixWorld(true);
-        floatRig=createFloatRig(rigParts,slotHover,document.getElementById('float-network'));
         // Attach a localized physical phosphor-green PointLight just in front of the CRT screen
         // so the glowing display naturally casts soft green bounce light onto the bezel, desktop top & paper edge
         if (floatRig?.monitor) {
@@ -4145,7 +4174,7 @@
           if (screenObj) {
             crtFocus.attach(screenObj, floatRig.monitor);
             startup.whenReady(()=>{
-              idleAtHome(()=>crtDisplay.previews.warm(), 450);
+              crtDisplay.previews.warm(idleAtHome);
               idleAtHome(()=>crtFocus.warm(renderer), 900);
             });
             floatRig.monitor.updateMatrixWorld(true);
@@ -4183,7 +4212,6 @@
           },
           beamUV:ditherUniforms.uStageBeam.value,beamWidth:ditherUniforms.uStageWidth,
           stage:stageEl,canvas,hud:document.getElementById('disc-gallery'),slot:driveSlot,
-          whenInteractive:fn=>startup.whenReady(()=>idleAtHome(fn,300)),
           onSeat(stable){
             for(const {node,restPosition,restRotation,savedPosition,savedRotation} of consoleFloats){
               if(stable){
@@ -6703,8 +6731,12 @@
             new THREE.Mesh(wire.geometry,wire.material));
           if(wire.isMesh)effects.add(new THREE.Mesh(wire.geometry,build.wireDepth));
         }
+        // These shaders run in linear intermediate targets. Compiling them
+        // for the display instead creates three unused program variants.
+        const cells=new THREE.Scene();
         for(const quad of [inkCellQuad,inkBloomHQuad,inkBloomVQuad])
-          effects.add(new THREE.Mesh(quad.geometry,quad.material));
+          cells.add(new THREE.Mesh(quad.geometry,quad.material));
+        linkJobs.unshift(()=>link(cells,postCamera,linear));
         terrain.add(new THREE.Points(snowPoints.geometry,snowPoints.material));
         effects.add(new THREE.Points(fgSnowPoints.geometry,fgSnowPoints.material));
         linkJobs.unshift(()=>link(effects,postCamera,display),()=>link(terrain,warmCamera,linear));
@@ -6741,6 +6773,8 @@
         });
       }
       // Warm only the materials needed for construction, keeping uploads apart.
+      for(const quad of [inkCellQuad,inkBloomHQuad,inkBloomVQuad])
+        queue(quad,quad.material,'screen',true);
       for(const paper of paperMeshes)queue(paper,paper.material,'hardware');
       for(const wire of build.wires)queue(wire,wire.material,'wire');
       const wireSurface=build.wires.find(object=>object.isMesh);
@@ -6751,8 +6785,10 @@
       for(const {object,variant,world} of build.materials){
         if(world==='hardware')queue(object,variant,world,false);
       }
-      for(const quad of [inkCellQuad,inkBloomHQuad,inkBloomVQuad])
-        queue(quad,quad.material,'screen');
+
+      // Exercise the first steady frame before the temporary shaders retire.
+      for(const {object,base,world} of build.materials)
+        queue(object,base,world,object===reliefMesh);
       queue(snowPoints,snowPoints.material,'wire',true);
       queue(fgSnowPoints,fgSnowPoints.material,'wire');
       for(const texture of new Set([sceneTex,depthTex,pcScene.environment,customScreenTex,...textures])){
@@ -6765,6 +6801,9 @@
         return image.width * image.height >= 512 * 512;
       }
       let index=0,frame=0,disposed=false;
+      // Allocate the existing render targets before the first solid frame.
+      if(ink.enableEffect&&!inkFailed)jobs.unshift(()=>ensureInk());
+      let discsStarted=false;
       const warmStart=performance.now();
       function dispose(){
         if(disposed)return;
@@ -6776,6 +6815,12 @@
         if(startup.phase!=='loading'){dispose();return;}
         if(document.hidden){frame=requestAnimationFrame(step);return;}
         const now=performance.now();
+        // Link the model first, then use the texture/preview portion of the
+        // loading phase to submit small batches for the next interaction.
+        if(!discsStarted && !linkJobs.length){
+          discsStarted=true;
+          showcase?.prewarm();
+        }
         if(now-warmStart>=1400 && !linkJobs.length && !uploadJobs.length){dispose();onReady();return;}
         const until=now+3.5;
         try{
@@ -6813,6 +6858,7 @@
       if(startup.phase!=='loading')return;
       if(!startup.assetsReady){requestAnimationFrame(prepareHome);return;}
       if(startup.fromProject){
+        showcase?.prewarm();
         startup.startAtMonitor();
         crtFocus.returnFromProject();
         resetInsertionDelta=true;
@@ -6822,6 +6868,7 @@
       stopWarmup=warmHomeBuild(guardedBuild,()=>startup.mark('scene'));
     }
     startup.connect(()=>{
+      showcase?.prewarm(); // Also covers interrupted warm-up and restored tabs.
       homeBuild=guardedBuild;guardedBuild=null;
       try{homeBuild.start();}
       catch(error){homeBuild.restore();homeBuild=null;throw error;}

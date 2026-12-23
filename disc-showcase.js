@@ -192,16 +192,23 @@ function buildScan(rig, albums, paper) {
     }
     renderer.render(scene,camera);
   }
-  function warm(renderer,camera){
+  function warm(renderer,camera,enqueue){
     const sample=pairs[0]?.shell;
     if(!sample)return;
     const depthSample=new T.Mesh(sample.geometry,depth);
     scene.add(depthSample);
     const ready=renderer.compileAsync(scene,camera);
     scene.remove(depthSample);
-    const samples=new T.Group();
-    for(const {mesh,base} of solids)samples.add(new T.Mesh(mesh.geometry,clipped(base)));
-    return Promise.all([ready,renderer.compileAsync(samples,camera,rig.parent)]);
+    // Submit only a few clipping variants per frame. Keep the same light
+    // environment and geometry as the live rig without changing its materials.
+    const jobs=[ready];
+    for(let first=0;first<solids.length;first+=6){
+      const samples=new T.Group();
+      for(const {mesh,base} of solids.slice(first,first+6))
+        samples.add(new T.Mesh(mesh.geometry,clipped(base)));
+      jobs.push(enqueue(()=>renderer.compileAsync(samples,camera,rig.parent)));
+    }
+    return Promise.all(jobs);
   }
   return {capture,enter,restore,setProgress,render,renderDepth,warm,stepEdges,flushEdges,
     get hasSolid(){return uniforms.solidLimit.value>bottom;},
@@ -773,7 +780,7 @@ export const DISC_COPY=[
     m1:'05 / 05 · 星月每日充值界面', m2:'滚动或滑动切换光盘 · 点击光盘打开' }
 ];
 
-export function createDiscShowcase({renderer,camera,organizer,rig,paper,environment,xrayShell,xrayBack,pulseRange,onPulse,beamUV,beamWidth,stage,canvas,hud,slot,onSeat,onMode,onRestore,onInsertStart=()=>{},onProject,whenInteractive=task=>task()}) {
+export function createDiscShowcase({renderer,camera,organizer,rig,paper,environment,xrayShell,xrayBack,pulseRange,onPulse,beamUV,beamWidth,stage,canvas,hud,slot,onSeat,onMode,onRestore,onInsertStart=()=>{},onProject}) {
   queueOutlines(rig,paper);
   const {albums,slots,body}=organizer, scene=new T.Scene();
   const lens=new T.PerspectiveCamera(DISC_GALLERY_FOV,1,camera.near,camera.far);
@@ -850,10 +857,24 @@ export function createDiscShowcase({renderer,camera,organizer,rig,paper,environm
   let mouseNormX=0, mouseNormY=0, mouseSwayX=0, mouseSwayY=0;
   const up=V(),axis=new T.Vector3(0,1,0),tilt=new T.Quaternion();
   function prepare(){if(!scan)scan=buildScan(rig,albums,paper);}
-  const whenIdle = (task, delay = 180) => {
-    if ('requestIdleCallback' in window) requestIdleCallback(task,{timeout:Math.max(1200,delay)});
-    else setTimeout(task,delay);
-  };
+  // Use spare frames while the loader is still visible. A moving pointer
+  // must never starve the first gallery frame. Only one task per frame.
+  const pendingWarmups=[];
+  function warmStep(){
+    const a4=paper?.phase;
+    const busy=document.hidden || (mode==='home' && (a4==='in' || (a4==='waiting' && paper.age>1.35)));
+    if(!busy){
+      try{pendingWarmups.shift()();}
+      catch(error){console.warn('Skipped an optional disc warm-up',error);}
+    }
+    if(pendingWarmups.length)requestAnimationFrame(warmStep);
+    else pendingFrame=false;
+  }
+  let pendingFrame=false;
+  function whenIdle(task){
+    pendingWarmups.push(task);
+    if(!pendingFrame){pendingFrame=true;requestAnimationFrame(warmStep);}
+  }
   // Capture the steady-state variants before the opening swaps in its
   // temporary construction shaders. Neither pass edits the displayed rig.
   let warming=false;
@@ -861,15 +882,30 @@ export function createDiscShowcase({renderer,camera,organizer,rig,paper,environm
     if(warming || mode!=='home')return;
     warming=true;
     prepare();
-    whenIdle(warmGallery,32);
-    whenIdle(warmInsertion,120);
+    whenIdle(warmGallery);
+  }
+  function enqueue(task){
+    return new Promise((resolve,reject)=>whenIdle(()=>{
+      try{resolve(task());}catch(error){reject(error);}
+    }));
+  }
+  // Each group is an offscreen sample, never a displayed album. Shallow
+  // mesh copies retain the exact geometry and materials for the trial draw.
+  function compileBatches(group,view,lighting){
+    const jobs=[];
+    for(let first=0;first<group.children.length;first+=4){
+      const batch=new T.Group();
+      for(const mesh of group.children.slice(first,first+4))batch.add(mesh.clone(false));
+      jobs.push(enqueue(()=>renderer.compileAsync(batch,view,lighting)));
+    }
+    return Promise.all(jobs);
   }
   async function warmGallery(){
     if(mode!=='home')return;
     await new Promise(resolve => {
       function pump() {
         if (mode !== 'home' || scan.stepEdges(3)) { resolve(); return; }
-        whenIdle(pump, 32);
+        whenIdle(pump);
       }
       pump();
     });
@@ -883,12 +919,22 @@ export function createDiscShowcase({renderer,camera,organizer,rig,paper,environm
       const instance=new T.InstancedMesh(mesh.geometry,gallery,1);
       instance.setMatrixAt(0,matrix.identity());group.add(instance);
     }
-    await Promise.all([scan.warm(renderer,camera),
-      renderer.compileAsync(group,lens,scene)]);
+    const release=()=>{for(const sample of group.children)if(sample.isInstancedMesh)sample.dispose();};
+    try {
+      const scanReady=scan.warm(renderer,camera,enqueue);
+      const albumReady=compileBatches(group,lens,scene);
+      whenIdle(warmInsertion);
+      await Promise.all([scanReady,albumReady]);
+    }catch(error){
+      release();console.warn('Gallery warm-up skipped',error);return;
+    }
     // Metal can defer vertex-buffer upload and pipeline creation until an actual draw.
     // Exercise the scan and one representative case in a tiny display-format target.
     whenIdle(() => {
-      if(mode!=='home')return;
+      if(mode!=='home'){
+        release();
+        return;
+      }
       const target=new T.WebGLRenderTarget(4,4,{colorSpace:renderer.outputColorSpace});
       target.isXRRenderTarget=true;
       const prior=renderer.getRenderTarget();
@@ -898,9 +944,9 @@ export function createDiscShowcase({renderer,camera,organizer,rig,paper,environm
         renderer.clear();renderer.render(scene,lens);
       } finally {
         renderer.setRenderTarget(prior);scene.remove(group);target.dispose();
-        for(const sample of group.children)if(sample.isInstancedMesh)sample.dispose();
+        release();
       }
-    }, 220);
+    });
   }
   const projected=V(), projectedL=V(), projectedR=V();
   let labelIndex=-1, reveal=0, prevPathTL='', prevPathBR='';
@@ -1209,7 +1255,7 @@ export function createDiscShowcase({renderer,camera,organizer,rig,paper,environm
   let insertionWarmed=false;
   function warmInsertion(){
     if(insertionWarmed)return;
-    if(!dissolve.prepareEdges(insertion?2:4)){whenIdle(warmInsertion,40);return;}
+    if(!dissolve.prepareEdges(insertion?2:4)){whenIdle(warmInsertion);return;}
     if(insertion)return;
     insertionWarmed=true;
     const samples=dissolve.warmSamples(cards[0]);
@@ -1225,7 +1271,7 @@ export function createDiscShowcase({renderer,camera,organizer,rig,paper,environm
         if(mesh.isLineSegments)mesh.geometry.dispose();
       }
     }
-    Promise.all([renderer.compileAsync(samples,lens,scene),renderer.compileAsync(discSamples,camera,flight.world)])
+    Promise.all([compileBatches(samples,lens,scene),compileBatches(discSamples,camera,flight.world)])
       .then(()=>whenIdle(()=>{
         if(insertion){disposeSamples();return;}
         const previous=renderer.getRenderTarget();
@@ -1241,9 +1287,9 @@ export function createDiscShowcase({renderer,camera,organizer,rig,paper,environm
           flight.world.remove(discSamples);
           renderer.setRenderTarget(previous);target.dispose();disposeSamples();
         }
-      },80),disposeSamples);
+      }),disposeSamples);
   }
-  whenInteractive(prewarm);
+
 
   function beginInsertion(card,origin){
     mode='inserting';
@@ -1284,7 +1330,7 @@ export function createDiscShowcase({renderer,camera,organizer,rig,paper,environm
       scan.capture();
       scan.setProgress(1);
       mode='gallery';
-      if(!insertionWarmed)whenIdle(warmInsertion,80);
+      if(!insertionWarmed)whenIdle(warmInsertion);
     }
   }
   function releaseInsertion(){
